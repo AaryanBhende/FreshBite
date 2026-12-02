@@ -58,7 +58,7 @@ All endpoints below include the `/api` prefix.
 
 | Router | Methods and paths | Current access behavior |
 | --- | --- | --- |
-| Auth | `POST /auth/register`, `/auth/login`, `/auth/google` | Public; registration always creates `role: "user"`, ignoring client-supplied roles; Google-created accounts default to user; returns login data |
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/google` | Public; registration always creates `role: "user"`, ignoring client-supplied roles; Google-created accounts default to user. Google login accepts the legacy `{ credential }` ID token or `{ access_token }`; ID tokens are verified for the configured client ID, while access tokens are validated with Google and their verified profile is fetched server-side; returns login data |
 | Users | `GET /users/profile`, `PUT /users/profile` | JWT required |
 | Users | `GET /users/recommendations` | JWT required |
 | Users | `GET /users/admin/segments` | Admin required |

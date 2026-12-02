@@ -68,17 +68,37 @@ export const login = async (req, res) => {
 };
 
 export const googleLogin = async (req, res) => {
-  const { credential } = req.body;
-  if (!credential) {
-    return res.status(400).json({ error: 'Google credential token is required.' });
+  const { credential, access_token: accessToken } = req.body;
+  if (!credential && !accessToken) {
+    return res.status(400).json({ error: 'Google credential or access token is required.' });
   }
 
   try {
-    const ticket = await client.verifyIdToken({
-      idToken: credential,
-      audience: GOOGLE_CLIENT_ID,
-    });
-    const { name, email } = ticket.getPayload();
+    let googleProfile;
+    if (credential) {
+      const ticket = await client.verifyIdToken({
+        idToken: credential,
+        audience: GOOGLE_CLIENT_ID,
+      });
+      googleProfile = ticket.getPayload();
+    } else {
+      const tokenInfo = await client.getTokenInfo(accessToken);
+      if (!GOOGLE_CLIENT_ID || tokenInfo.audience !== GOOGLE_CLIENT_ID) {
+        return res.status(401).json({ error: 'Google access token audience is invalid.' });
+      }
+      const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!profileResponse.ok) {
+        return res.status(401).json({ error: 'Google access token could not be verified.' });
+      }
+      googleProfile = await profileResponse.json();
+      if (!googleProfile.sub || !googleProfile.email || googleProfile.email_verified !== true) {
+        return res.status(401).json({ error: 'Google account does not have a verified email.' });
+      }
+    }
+    const { name, email } = googleProfile;
+    if (!name || !email) return res.status(401).json({ error: 'Google account profile is incomplete.' });
     const cleanEmail = email.toLowerCase();
 
     let [users] = await pool.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
