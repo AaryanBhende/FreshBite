@@ -26,9 +26,11 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
     if (!isOpen || !googleContainerRef.current) return undefined;
     const container = googleContainerRef.current;
     const updateWidth = () => {
-      const availableWidth = Math.floor(container.getBoundingClientRect().width);
+      const availableWidth = Math.floor(container.clientWidth);
       if (availableWidth > 0) {
-        const nextWidth = availableWidth < 200 ? availableWidth : Math.min(380, Math.max(200, availableWidth));
+        // Leave a small inset so the wider signed-in account button edge stays clear.
+        const safeWidth = Math.max(1, availableWidth - 16);
+        const nextWidth = safeWidth < 200 ? safeWidth : Math.min(380, Math.max(200, safeWidth));
         setGoogleButtonWidth(nextWidth);
       }
     };

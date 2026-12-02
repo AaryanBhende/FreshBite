@@ -878,7 +878,7 @@ footer .copyright {
   justify-content: center;
   box-sizing: border-box;
 }
-.auth-google > div { width: 100%; max-width: 100%; }
+.auth-google > div { flex: 0 1 auto; max-width: 100%; }
 .auth-btn-toggle {
   margin-top: 0.85rem;
   background: none;
