@@ -15,7 +15,9 @@ function typeBadgeClass(type) {
 }
 
 function formatDate(dateStr) {
-  return new Date(dateStr).toLocaleString('en-IN', {
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  return date.toLocaleString('en-IN', {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
@@ -69,6 +71,82 @@ function filterByMonthYear(records, dateField, month, year) {
   });
 }
 
+function validCalendarDay(value) {
+  if (!value) return null;
+  const text = String(value);
+  const dateOnly = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (dateOnly) {
+    const [, year, month, day] = dateOnly;
+    const check = new Date(Number(year), Number(month) - 1, Number(day));
+    if (check.getFullYear() === Number(year) && check.getMonth() === Number(month) - 1 && check.getDate() === Number(day)) {
+      return `${year}-${month}-${day}`;
+    }
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatCalendarDay(day) {
+  if (!day) return 'Date unavailable';
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date, 12).toLocaleDateString('en-IN', { dateStyle: 'medium' });
+}
+
+function daySequenceLabels(records, { keyOf, dayOf, sortOf, tieOf }) {
+  const labels = new Map();
+  if (!Array.isArray(records) || records.length === 0) return labels;
+  const dated = records.map((record) => ({
+    record,
+    key: keyOf(record),
+    day: validCalendarDay(dayOf(record)),
+    sort: sortOf(record),
+    tie: String(tieOf(record) ?? ''),
+  }));
+  dated.sort((a, b) => {
+    if (a.day && b.day && a.day !== b.day) return a.day.localeCompare(b.day);
+    if (a.day && !b.day) return -1;
+    if (!a.day && b.day) return 1;
+    return a.sort - b.sort || a.tie.localeCompare(b.tie);
+  });
+  const counters = new Map();
+  for (const item of dated) {
+    if (!item.key) continue;
+    if (!item.day) {
+      labels.set(item.key, 'Date unavailable');
+      continue;
+    }
+    const sequence = (counters.get(item.day) || 0) + 1;
+    counters.set(item.day, sequence);
+    labels.set(item.key, String(sequence).padStart(3, '0'));
+  }
+  return labels;
+}
+
+function timestampFor(value) {
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
+}
+
+function slotMinutes(value) {
+  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : Number.MAX_SAFE_INTEGER;
+}
+
+function reservationTimeLabel(reservation) {
+  const start = String(reservation.start_time || reservation.time_slot || '').slice(0, 5);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) return 'Time unavailable';
+  const explicitEnd = String(reservation.end_time || '').slice(0, 5);
+  const duration = Number(reservation.duration_hours || 1);
+  const end = /^([01]\d|2[0-3]):[0-5]\d$/.test(explicitEnd)
+    ? explicitEnd
+    : Number.isInteger(duration) && duration > 0 && duration <= 24
+      ? getReservationRange(start, duration).end
+      : '';
+  if (!end || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) return 'Time unavailable';
+  return formatReservationRange(start, end);
+}
+
 // ─── Order History tab ───────────────────────────────────────
 function OrderHistory({ token, onReorder }) {
   const [orders, setOrders]     = useState([]);
@@ -91,7 +169,8 @@ function OrderHistory({ token, onReorder }) {
         setError(d.error || 'Failed to fetch orders.');
         return;
       }
-      setOrders(await res.json());
+      const data = await res.json();
+      setOrders(Array.isArray(data) ? data : []);
     } catch {
       setError('Could not reach the server.');
     } finally {
@@ -136,6 +215,12 @@ function OrderHistory({ token, onReorder }) {
   }
 
   const filteredOrders = filterByMonthYear(orders, 'created_at', month, year);
+  const orderLabels = daySequenceLabels(orders, {
+    keyOf: (group) => group.order_id,
+    dayOf: (group) => group.created_at,
+    sortOf: (group) => timestampFor(group.created_at),
+    tieOf: (group) => group.order_id,
+  });
 
   return (
     <div className="profile-card">
@@ -149,7 +234,7 @@ function OrderHistory({ token, onReorder }) {
             {/* Header row */}
             <div className="order-group-header">
               <div className="order-group-meta">
-                <span className="order-group-id">{group.order_id}</span>
+                <span className="order-group-id">{orderLabels.get(group.order_id) || '—'}</span>
                 <span className="order-group-date">{formatDate(group.created_at)}</span>
               </div>
 
@@ -239,7 +324,8 @@ function UserReservations({ token }) {
         setError(d.error || 'Failed to fetch reservations.');
         return;
       }
-      setReservations(await res.json());
+      const data = await res.json();
+      setReservations(Array.isArray(data) ? data : []);
     } catch {
       setError('Could not connect to the server.');
     } finally {
@@ -284,6 +370,12 @@ function UserReservations({ token }) {
   }
 
   const filteredReservations = filterByMonthYear(reservations, 'reservation_date', month, year);
+  const reservationLabels = daySequenceLabels(reservations, {
+    keyOf: (reservation) => reservation.id,
+    dayOf: (reservation) => reservation.reservation_date,
+    sortOf: (reservation) => slotMinutes(reservation.start_time || reservation.time_slot),
+    tieOf: (reservation) => `${reservation.created_at || ''}-${reservation.id ?? ''}`,
+  });
 
   return (
     <div className="profile-card">
@@ -299,9 +391,9 @@ function UserReservations({ token }) {
         <div className="order-group" key={r.id}>
           <div className="order-group-header">
             <div className="order-group-meta">
-              <span className="order-group-id">{r.id}</span>
+              <span className="order-group-id">{reservationLabels.get(r.id) || '—'}</span>
               <span className="order-group-date">
-                📅 {r.reservation_date} at 🕒 {formatReservationRange(String(r.start_time || r.time_slot).slice(0, 5), String(r.end_time || '').slice(0, 5) || getReservationRange(String(r.time_slot).slice(0, 5), r.duration_hours || 1).end)}
+                📅 {formatCalendarDay(validCalendarDay(r.reservation_date))} at 🕒 {reservationTimeLabel(r)}
               </span>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -469,7 +561,7 @@ function MyDetails({ user, token, onProfileUpdate }) {
           </div>
 
           <button className="profile-save-btn" type="submit" disabled={saving}>
-            {saving ? 'Saving…' : '💾 Save Changes'}
+            {saving ? 'Saving…' : 'Save Changes'}
           </button>
 
           {feedback.msg && (
@@ -479,14 +571,14 @@ function MyDetails({ user, token, onProfileUpdate }) {
       </div>
 
       {/* Account info card */}
-      <div className="profile-card">
+      {/* <div className="profile-card">
         <h2>Account Information</h2>
         <ul className="profile-meta-list">
           <li><strong>User ID:</strong> <code style={{ fontSize: '0.8rem' }}>{user?.id}</code></li>
-          <li><strong>Role:</strong> {user?.role === 'admin' ? '🛡️ Admin' : '👤 User'}</li>
+          <li><strong>Role:</strong> {user?.role === 'admin' ? 'Admin' : 'User'}</li>
           <li><strong>Member since:</strong> {joinedDate}</li>
         </ul>
-      </div>
+      </div> */}
     </>
   );
 }
@@ -561,7 +653,7 @@ export default function Profile() {
       <div className="profile-container">
         <h1 className="profile-page-title">My Account</h1>
         <p className="profile-page-subtitle">
-          Welcome back, <strong>{user.name}</strong>!
+          <span>Welcome back<strong> {user.name}</strong></span>
         </p>
 
         {/* Tabs */}

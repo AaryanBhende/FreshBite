@@ -3,6 +3,56 @@ import '../assets/style/reservations.css';
 import ReservationFloorMap from './ReservationFloorMap';
 import { formatReservationRange, formatReservationSlot, getLocalReservationDate, getReservationRange, RESERVATION_TIME_SLOTS } from '../utils/reservationSlots';
 
+function reservationCalendarDay(value) {
+  if (!value) return null;
+  const text = String(value);
+  const dateOnly = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T|\s)/);
+  if (dateOnly) {
+    const [, year, month, day] = dateOnly;
+    const check = new Date(Number(year), Number(month) - 1, Number(day));
+    return check.getFullYear() === Number(year) && check.getMonth() === Number(month) - 1 && check.getDate() === Number(day) ? `${year}-${month}-${day}` : null;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+}
+
+function formatReservationDate(value) {
+  const day = reservationCalendarDay(value);
+  if (!day) return 'Date unavailable';
+  const [year, month, date] = day.split('-');
+  return `${date}/${month}/${year}`;
+}
+
+function reservationSequenceLabels(records) {
+  const ordered = [...records].sort((a, b) => {
+    const dayA = reservationCalendarDay(a.reservation_date);
+    const dayB = reservationCalendarDay(b.reservation_date);
+    if (dayA && dayB && dayA !== dayB) return dayA.localeCompare(dayB);
+    if (dayA && !dayB) return -1;
+    if (!dayA && dayB) return 1;
+    const timeA = String(a.start_time || a.time_slot || '');
+    const timeB = String(b.start_time || b.time_slot || '');
+    return timeA.localeCompare(timeB) || String(a.id ?? '').localeCompare(String(b.id ?? ''), undefined, { numeric: true });
+  });
+  const counters = new Map();
+  const labels = new Map();
+  ordered.forEach((record) => {
+    const day = reservationCalendarDay(record.reservation_date);
+    const rawId = String(record.id ?? '');
+    if (!rawId) return;
+    if (!day) {
+      const sequence = (counters.get('invalid') || 0) + 1;
+      counters.set('invalid', sequence);
+      labels.set(rawId, `Res-Date-unavailable-${String(sequence).padStart(3, '0')}`);
+      return;
+    }
+    const sequence = (counters.get(day) || 0) + 1;
+    counters.set(day, sequence);
+    labels.set(rawId, `Res-${day}-${String(sequence).padStart(3, '0')}`);
+  });
+  return labels;
+}
+
 export default function AdminReservations({ token }) {
   const [currentTime, setCurrentTime] = useState(() => new Date());
   const todayStr = getLocalReservationDate(currentTime);
@@ -204,6 +254,7 @@ export default function AdminReservations({ token }) {
     timeSlotGroups[r.time_slot].push(r);
   }
   const sortedSlots = Object.keys(timeSlotGroups).sort();
+  const bookingLabels = reservationSequenceLabels(reservations);
 
   return (
     <div className="admin-res-container">
@@ -375,7 +426,7 @@ export default function AdminReservations({ token }) {
                 {reservations.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <code className="admin-res-id">{r.id}</code>
+                      <code className="admin-res-id">{bookingLabels.get(String(r.id)) || 'Res-Date-unavailable-001'}</code>
                     </td>
                     <td>
                       <strong>{r.guest_name}</strong>
@@ -385,7 +436,7 @@ export default function AdminReservations({ token }) {
                         {r.guest_email}
                       </a>
                     </td>
-                    <td className="admin-res-date">{r.reservation_date}</td>
+                    <td className="admin-res-date">{formatReservationDate(r.reservation_date)}</td>
                     <td>
                       <strong>{formatReservationRange(String(r.start_time || r.time_slot).slice(0, 5), String(r.end_time || '').slice(0, 5) || getReservationRange(String(r.time_slot).slice(0, 5)).end)}</strong>
                     </td>

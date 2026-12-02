@@ -12,6 +12,37 @@ import '../assets/style/menu.css';
 const defaultCenter = { lat: 15.268023, lng: 73.967102 };
 const miramarLocation = { lat: 15.4800, lng: 73.8080 };
 const toRadians = (degrees) => degrees * Math.PI / 180;
+const GUEST_ORDER_CONFIRMATIONS_KEY = 'freshbite_guest_order_confirmations';
+
+const readGuestOrderConfirmations = () => {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(GUEST_ORDER_CONFIRMATIONS_KEY) || '[]');
+    return Array.isArray(saved)
+      ? saved
+        .filter((entry) => entry && typeof entry.orderId === 'string' && Array.isArray(entry.items))
+        .map((entry) => ({
+          ...entry,
+          sequence: Number.isInteger(entry.sequence) && entry.sequence > 0 ? entry.sequence : null,
+          createdAt: typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt)) ? entry.createdAt : null,
+          orderType: typeof entry.orderType === 'string' ? entry.orderType : 'Dine In',
+          total: Number.isFinite(Number(entry.total)) ? Number(entry.total) : 0,
+          items: entry.items
+            .filter((item) => item && typeof item.title === 'string')
+            .map((item) => ({
+              title: item.title,
+              quantity: Number(item.quantity) || 0,
+              price: Number(item.price) || 0,
+            })),
+          tables: Array.isArray(entry.tables)
+            ? entry.tables.filter((table) => table && typeof table.zone === 'string' && table.table_number != null)
+            : [],
+          tableCapacity: Number(entry.tableCapacity) || 0,
+        }))
+      : [];
+  } catch {
+    return [];
+  }
+};
 
 function getDeliveryDistanceKm(destination) {
   const deltaLat = toRadians(destination.lat - miramarLocation.lat);
@@ -67,7 +98,7 @@ export default function Menu() {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [guestOrderConfirmation, setGuestOrderConfirmation] = useState(null);
+  const [guestOrderConfirmations, setGuestOrderConfirmations] = useState(readGuestOrderConfirmations);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showGuestCheckoutChoice, setShowGuestCheckoutChoice] = useState(false);
   const [guestDineInCheckout, setGuestDineInCheckout] = useState(false);
@@ -109,6 +140,18 @@ export default function Menu() {
   const [bump, setBump] = useState(0);
   const [activePickId, setActivePickId] = useState(null);
   const totalPicks = picks.reduce((sum, p) => sum + p.count, 0);
+
+  useEffect(() => {
+    try {
+      if (guestOrderConfirmations.length) {
+        window.sessionStorage.setItem(GUEST_ORDER_CONFIRMATIONS_KEY, JSON.stringify(guestOrderConfirmations));
+      } else {
+        window.sessionStorage.removeItem(GUEST_ORDER_CONFIRMATIONS_KEY);
+      }
+    } catch {
+      // Keep current-tab confirmation visible even if session storage is unavailable.
+    }
+  }, [guestOrderConfirmations]);
 
   const findCartDuplicate = (title, exceptId = null) => cart.find((item) =>
     item.id !== exceptId && item.title.trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase()
@@ -476,7 +519,6 @@ export default function Menu() {
   const executeOrderPlacement = async () => {
     const isGuestOrder = !(user && token) || guestDineInCheckout;
     setShowConfirmModal(false);
-    setGuestOrderConfirmation(null);
     setIsPlacingOrder(true);
     let reservationId = null;
     try {
@@ -545,12 +587,18 @@ export default function Menu() {
       setGuestDineInCheckout(false);
       localStorage.removeItem('freshbite_cart');
       setLastOrderId(isGuestOrder ? null : groupOrderId);
-      setGuestOrderConfirmation(isGuestOrder ? {
-        orderId: groupOrderId,
-        orderType,
-        total: payableTotal,
-        items: cart.map(({ title, quantity }) => ({ title, quantity })),
-      } : null);
+      if (isGuestOrder) {
+        const receipt = {
+          orderId: groupOrderId,
+          createdAt: new Date().toISOString(),
+          orderType,
+          total: payableTotal,
+          items: cart.map(({ title, quantity, price }) => ({ title, quantity, price: Number(price) || 0 })),
+          tables: dineInTables.map(({ zone, table_number }) => ({ zone, table_number })),
+          tableCapacity: dineInTables.reduce((sum, table) => sum + Number(table.capacity || 0), 0),
+        };
+        setGuestOrderConfirmations((current) => [...current, { ...receipt, sequence: current.length + 1 }]);
+      }
       fetchOrders();
       setShowSuccessModal(!isGuestOrder);
     } catch (err) {
@@ -620,15 +668,27 @@ export default function Menu() {
     <main className="menu-main">
       {rushStatus && <p className="rush-status" role="status">Restaurant is {rushStatus.level} · estimated wait {rushStatus.wait}</p>}
       <PromoAnnouncements location="hero_section" />
-      {guestOrderConfirmation && (
+      {guestOrderConfirmations.length > 0 && (
         <section className="guest-order-confirmation" role="status" aria-live="polite">
           <div>
-            <h2>Guest order received</h2>
-            <p>Reference: <strong>{guestOrderConfirmation.orderId}</strong> · {guestOrderConfirmation.orderType} · ₹{guestOrderConfirmation.total.toFixed(2)}</p>
-            <ul>{guestOrderConfirmation.items.map((item, index) => <li key={`${item.title}-${index}`}>{item.title} × {item.quantity}</li>)}</ul>
-            <p>Keep this reference for your records. You can continue browsing and add more items.</p>
+            <h2>Your guest orders this session</h2>
+            <div className="guest-order-receipts">
+              {guestOrderConfirmations.map((receipt, index) => (
+                <article className="guest-order-receipt" key={receipt.orderId}>
+                  <h3>Order {receipt.sequence || index + 1}</h3>
+                  {/* <p><strong>Reference:</strong> {receipt.orderId}</p> */}
+                  <p><strong>Placed:</strong> {receipt.createdAt ? new Date(receipt.createdAt).toLocaleString() : 'Time unavailable'} · {receipt.orderType}</p>
+                  {receipt.tables?.length > 0 && (
+                    <p><strong>Table{receipt.tables.length === 1 ? '' : 's'}:</strong> {receipt.tables.map((table) => `${table.zone} ${table.table_number}`).join(', ')}{receipt.tableCapacity ? ` · ${receipt.tableCapacity} seats` : ''}</p>
+                  )}
+                  <ul>{receipt.items.map((item, index) => <li key={`${receipt.orderId}-${item.title}-${index}`}>{item.title} × {item.quantity} · ₹{(Number(item.price) * Number(item.quantity)).toFixed(2)}</li>)}</ul>
+                  <p className="guest-order-total"><strong>Total:</strong> ₹{Number(receipt.total).toFixed(2)}</p>
+                </article>
+              ))}
+            </div>
+            <p>Keep these references for your records. You can continue browsing and add more items.</p>
           </div>
-          <button type="button" className="btn-secondary" onClick={() => setGuestOrderConfirmation(null)}>Continue Ordering</button>
+          <button type="button" className="btn-secondary" onClick={() => setGuestOrderConfirmations([])}>Clear confirmations</button>
         </section>
       )}
       {recommendations?.items?.length > 0 && (

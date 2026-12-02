@@ -871,10 +871,14 @@ footer .copyright {
   background-color: #1b5e20;
 }
 .auth-google {
+  width: 100%;
+  max-width: 380px;
   margin-top: 1rem;
   display: flex;
   justify-content: center;
+  box-sizing: border-box;
 }
+.auth-google > div { width: 100%; max-width: 100%; }
 .auth-btn-toggle {
   margin-top: 0.85rem;
   background: none;

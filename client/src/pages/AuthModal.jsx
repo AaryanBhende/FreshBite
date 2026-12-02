@@ -1,9 +1,11 @@
-import React, { useState, useContext, useEffect } from 'react';
+import React, { useState, useContext, useEffect, useRef } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
 
 export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
+  const googleContainerRef = useRef(null);
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(300);
   const [isRegister, setIsRegister] = useState(false);
   const [formData, setFormData] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
@@ -18,6 +20,26 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
     if (isOpen) {
       resetForm();
     }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !googleContainerRef.current) return undefined;
+    const container = googleContainerRef.current;
+    const updateWidth = () => {
+      const availableWidth = Math.floor(container.getBoundingClientRect().width);
+      if (availableWidth > 0) {
+        const nextWidth = availableWidth < 200 ? availableWidth : Math.min(380, Math.max(200, availableWidth));
+        setGoogleButtonWidth(nextWidth);
+      }
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateWidth);
+      return () => window.removeEventListener('resize', updateWidth);
+    }
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(container);
+    return () => observer.disconnect();
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -123,8 +145,9 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
           </button>
         </form>
 
-        <div className="auth-google">
+        <div className="auth-google" ref={googleContainerRef}>
           <GoogleLogin
+            width={`${googleButtonWidth}px`}
             onSuccess={handleGoogleSuccess}
             onError={() => setError('Google Sign-In was unsuccessful.')}
             useOneTap

@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useContext } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { GoogleMap, InfoWindow, Marker, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
+import { Circle, GoogleMap, InfoWindow, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
 import { announceDeliveryArrival, DELIVERY_TRIP_DURATION_MS, ensureDeliveryTripStarted, readDeliveryTrip } from '../utils/deliveryTrip';
@@ -112,13 +112,13 @@ function DeliveryMap({ destination, address, showDriver, tripStartedAt, orderId 
     >
       {routePath.length > 0 && <Polyline path={routePath} options={{ strokeColor: '#2e7d32', strokeOpacity: 0.85, strokeWeight: 5 }} />}
       <OverlayView position={origin} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}>
-        <div className="tracker-cafe-icon" title="FreshBite Cafe · Miramar, Panaji" aria-label="FreshBite Cafe">☕</div>
+          <div className="tracker-map-point tracker-map-point-origin" title="FreshBite Cafe · Miramar, Panaji" aria-label="FreshBite Cafe" />
       </OverlayView>
       <InfoWindow position={origin}><div><strong>FreshBite Cafe</strong><br />Miramar, Panaji, Goa</div></InfoWindow>
-      <Marker position={target} title={address || 'Delivery destination'} zIndex={100} />
+      <Circle center={target} options={{ clickable: false, fillColor: '#c43d36', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, radius: 7, zIndex: 100 }} />
       {showDriver && (
         <OverlayView position={driver} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}>
-          <div className="tracker-driver-icon" title="Delivery driver" aria-label="Delivery driver">🛵</div>
+          <div className="tracker-map-point tracker-map-point-driver" title="Delivery driver" aria-label="Delivery driver" />
         </OverlayView>
       )}
       {routeError && <InfoWindow position={origin}><div>{routeError}</div></InfoWindow>}
@@ -144,25 +144,21 @@ const STEPS_DINE_TAKEOUT = [
   {
     key: 'placed',
     label: 'Order Placed',
-    icon: '🧾',
     description: 'Your order has been received and is being queued.',
   },
   {
     key: 'preparing',
     label: 'Being Prepared',
-    icon: '👨‍🍳',
     description: 'Our kitchen is crafting your meal right now.',
   },
   {
     key: 'ready',
     label: 'Ready for Pickup',
-    icon: '✅',
     description: 'Your order is ready! Come collect it at the counter.',
   },
   {
     key: 'completed',
     label: 'Completed',
-    icon: '🎉',
     description: 'Enjoy your meal! Thank you for dining with us.',
   },
 ];
@@ -171,25 +167,21 @@ const STEPS_DINE_IN = [
   {
     key: 'placed',
     label: 'Order Placed',
-    icon: '🧾',
     description: 'Your order has been received and is being queued.',
   },
   {
     key: 'preparing',
     label: 'Being Prepared',
-    icon: '👨‍🍳',
     description: 'Our kitchen is crafting your meal right now.',
   },
   {
     key: 'meal_ready',
     label: 'Your Meal is ready',
-    icon: '🍽️',
     description: 'Each dish will be served to you one at a time.',
   },
   {
     key: 'completed',
     label: 'Completed',
-    icon: '🎉',
     description: 'Delivered! Enjoy your meal. Thank you for ordering.',
   },
 ];
@@ -198,31 +190,26 @@ const STEPS_DELIVERY = [
   {
     key: 'placed',
     label: 'Order Placed',
-    icon: '🧾',
     description: 'Your order has been received and is being queued.',
   },
   {
     key: 'preparing',
     label: 'Being Prepared',
-    icon: '👨‍🍳',
     description: 'Our kitchen is crafting your meal right now.',
   },
   {
     key: 'ready',
     label: 'Ready for Delivery',
-    icon: '✅',
     description: 'Your order is ready. We are assigning a delivery driver.',
   },
   {
     key: 'out_for_delivery',
     label: 'Out for Delivery',
-    icon: '🛵',
     description: 'Your order is on its way to you!',
   },
   {
     key: 'completed',
     label: 'Delivered',
-    icon: '🎉',
     description: 'Delivered! Enjoy your meal. Thank you for ordering.',
   },
 ];
@@ -367,8 +354,8 @@ export default function OrderTracker() {
         <div className="tracker-container">
           <div className="tracker-card tracker-error">
             <p>{error}</p>
-            <button className="tracker-back-btn" onClick={() => navigate('/profile')}>
-              ← Back to Profile
+              <button className="tracker-back-btn" onClick={() => navigate('/profile')}>
+              Back to Profile
             </button>
           </div>
         </div>
@@ -405,7 +392,6 @@ export default function OrderTracker() {
 
           {!isDelivery ? (
             <section className="tracker-local-status" aria-live="polite">
-              <span className="tracker-local-status-icon" aria-hidden="true">{String(statusData.order_type).toLowerCase() === 'dine in' || String(statusData.order_type).toLowerCase() === 'dine-in' ? '🍽️' : '🥡'}</span>
               <div>
                 <h3>{isDineIn ? (statusData.stage === 'completed' ? 'Dine-in order complete' : statusData.stage === 'meal_ready' ? 'Your Meal is ready' : 'Table service status') : statusData.stage === 'completed' ? 'Takeout pickup complete' : 'Cafe pickup status'}</h3>
                 <p>{isDineIn ? (statusData.stage === 'completed' ? 'Delivered! Enjoy your meal. Thank you for ordering.' : statusData.stage === 'meal_ready' ? 'Each dish will be served to you one at a time.' : 'Follow your order progress here; our team will bring it to your table.') : statusData.stage === 'completed' ? 'Your order has been picked up. Enjoy your meal!' : statusData.stage === 'ready' ? 'Your order is ready! Collect it from the counter.' : 'Your order is being prepared at the cafe. Collect it from the counter when it is ready.'}</p>
@@ -440,8 +426,9 @@ export default function OrderTracker() {
           {/* ── Stepper ── */}
           <div className="tracker-stepper">
             {steps.map((step, idx) => {
-              const isDone = idx < activeIndex;
-              const isActive = !isDeliveryFailed && idx === activeIndex;
+              const isCompleted = statusData.stage === 'completed' && step.key === 'completed';
+              const isDone = idx < activeIndex || isCompleted;
+              const isActive = !isDeliveryFailed && !isCompleted && idx === activeIndex;
               const isFailed = isDeliveryFailed && step.key === 'delivery_failed';
               const isLast = idx === steps.length - 1;
 
@@ -453,7 +440,7 @@ export default function OrderTracker() {
                       className={`step-circle ${isDone ? 'done' : ''} ${isActive ? 'active' : ''} ${isFailed ? 'failed' : ''}`}
                       aria-label={isDone ? 'Completed step' : isActive ? 'Current step' : 'Upcoming step'}
                     >
-                      {isDone ? '✓' : step.icon}
+                      {isFailed ? 'X' : isDone ? '✓' : ''}
                     </div>
                     {!isLast && (
                       <div className={`step-line ${isDone && !(isDeliveryFailed && step.key === 'out_for_delivery') ? 'done' : ''}`} />
@@ -484,7 +471,7 @@ export default function OrderTracker() {
               <ul className="tracker-items-ul">
                 {statusData.items.map((item) => (
                   <li key={item.id}>
-                    <span className="check">{item.completed ? '✓' : '○'}</span>
+                  <span className="tracker-item-status">{item.completed ? 'Complete' : 'In progress'} </span>
                     {item.title}
                   </li>
                 ))}
@@ -510,7 +497,7 @@ export default function OrderTracker() {
           </section>}
 
           <Link to="/profile" className="tracker-back-btn">
-            ← Back to Profile
+            Back to Profile
           </Link>
         </div>
       </div>

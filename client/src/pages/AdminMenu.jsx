@@ -82,6 +82,8 @@ export default function AdminMenu() {
   const formRef = useRef(null);
   const ordersEndRef = useRef(null);
   const ordersRequestInFlight = useRef(false);
+  const deletedOrderIdsRef = useRef(new Set());
+  const queuedOrdersPageRef = useRef(null);
 
   // Mailtrap Notifications State with localStorage persistence
   const [mailtrapMessages, setMailtrapMessages] = useState([]);
@@ -315,8 +317,12 @@ export default function AdminMenu() {
     }
   };
 
-  const fetchOrders = async ({ page = 1, mode = 'refresh' } = {}) => {
-    if (!token || ordersRequestInFlight.current) return;
+  const fetchOrders = async ({ page = 1, mode = 'refresh', queueIfBusy = false } = {}) => {
+    if (!token) return;
+    if (ordersRequestInFlight.current) {
+      if (queueIfBusy) queuedOrdersPageRef.current = { page, mode };
+      return;
+    }
     ordersRequestInFlight.current = true;
     if (mode === 'append') setOrdersLoadingMore(true);
     else if (mode === 'replace') setOrdersLoading(true);
@@ -341,6 +347,11 @@ export default function AdminMenu() {
       ordersRequestInFlight.current = false;
       setOrdersLoading(false);
       setOrdersLoadingMore(false);
+      if (queuedOrdersPageRef.current) {
+        const queued = queuedOrdersPageRef.current;
+        queuedOrdersPageRef.current = null;
+        setTimeout(() => fetchOrders(queued), 0);
+      }
     }
   };
 
@@ -348,6 +359,7 @@ export default function AdminMenu() {
     const groups = {};
     flatOrders.forEach((item) => {
       const groupKey = item.order_id || `single_${item.id}`;
+      if (deletedOrderIdsRef.current.has(groupKey)) return;
       const rawDate = item.created_at ? new Date(item.created_at) : new Date();
       if (!groups[groupKey]) {
         groups[groupKey] = {
@@ -464,19 +476,46 @@ export default function AdminMenu() {
 
   const handleDeleteGroup = async (group) => {
     if (!window.confirm("Are you sure you want to delete this complete order group?")) return;
-    try {
-      await Promise.all(
-        group.items.map((item) =>
-          fetch(`/api/orders/${item.id}`, {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${token}` },
-          })
-        )
-      );
-      fetchOrders();
-    } catch (error) {
-      console.error("Failed to delete order group:", error);
+    const results = await Promise.allSettled(group.items.map(async (item) => {
+      const response = await fetch(`/api/orders/${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await readJsonResponse(response);
+      if (!response.ok) throw new Error(data.error || `Could not delete order item ${item.id}.`);
+      return item.id;
+    }));
+    const deletedItemIds = new Set(results.filter((result) => result.status === 'fulfilled').map((result) => result.value));
+    if (deletedItemIds.size) {
+      setGroupedOrders((current) => current.flatMap((order) => {
+        if (order.order_id !== group.order_id) return [order];
+        const remainingItems = order.items.filter((item) => !deletedItemIds.has(item.id));
+        if (!remainingItems.length) return [];
+        return [{
+          ...order,
+          items: remainingItems,
+          totalAmount: remainingItems.reduce((sum, item) => sum + Number(item.price) * Number(item.quantity), 0),
+        }];
+      }));
     }
+
+    const failures = results.filter((result) => result.status === 'rejected');
+    if (failures.length) {
+      window.alert(failures[0].reason?.message || 'Some order items could not be deleted.');
+      if (deletedItemIds.size) fetchOrders({ page: 1, mode: 'refresh', queueIfBusy: true });
+      return;
+    }
+
+    deletedOrderIdsRef.current.add(group.order_id);
+    setGroupedOrders((current) => current.filter((order) => order.order_id !== group.order_id));
+    setExpandedOrderIds((current) => current.filter((id) => id !== group.order_id));
+    const nextTotal = Math.max(0, ordersTotalCount - 1);
+    setOrdersTotalCount(nextTotal);
+    setOrdersHasMore(nextTotal > Math.max(0, groupedOrders.length - 1));
+    if (group.delivery_status === 'failed' && !group.delivery_failure_read_at) {
+      setUnreadDeliveryFailureCount((count) => Math.max(0, count - 1));
+    }
+    fetchOrders({ page: Math.max(1, ordersPage), mode: 'append', queueIfBusy: true });
   };
 
   if (user?.role !== "admin") {
