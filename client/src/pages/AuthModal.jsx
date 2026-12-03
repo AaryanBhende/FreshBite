@@ -3,16 +3,20 @@ import { useGoogleLogin } from '@react-oauth/google';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
 
+const GOOGLE_CLIENT_ID_CONFIGURED = Boolean((import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim());
+
 export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
   const [isRegister, setIsRegister] = useState(false);
   const [formData, setFormData] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const { login } = useContext(AuthContext);
 
   const resetForm = () => {
     setFormData({ name: '', email: '', password: '' });
     setError('');
+    setIsSubmitting(false);
     setGoogleLoading(false);
   };
 
@@ -29,12 +33,15 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting || googleLoading) return;
     setError('');
+    setIsSubmitting(true);
     const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
     const payload = {
       name: formData.name.trim(),
       email: formData.email.trim(),
-      password: formData.password.trim(),
+      // Passwords are opaque credentials; preserve whitespace exactly as entered.
+      password: formData.password,
     };
     try {
       const res = await fetch(endpoint, {
@@ -51,11 +58,16 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
       handleClose();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleGoogleSuccess = async (tokenResponse) => {
     try {
+      if (typeof tokenResponse?.access_token !== 'string' || !tokenResponse.access_token.trim()) {
+        throw new Error('Google did not return an access token. Please try again.');
+      }
       const res = await fetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -104,6 +116,7 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
               <input
                 type="text"
                 required
+                maxLength={100}
                 placeholder="Your Full Name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -116,6 +129,7 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
             <input
               type="email"
               required
+              maxLength={150}
               placeholder="email@example.com"
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -135,8 +149,8 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
             />
           </div>
 
-          <button type="submit" className="auth-btn-primary">
-            {isRegister ? 'Sign Up' : 'Log In'}
+          <button type="submit" className="auth-btn-primary" disabled={isSubmitting || googleLoading}>
+            {isSubmitting ? 'Please wait…' : isRegister ? 'Sign Up' : 'Log In'}
           </button>
         </form>
 
@@ -144,9 +158,14 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
           <button
             type="button"
             className="auth-btn-google"
-            disabled={googleLoading}
+            disabled={isSubmitting || googleLoading}
             onClick={() => {
               setError('');
+              if (!GOOGLE_CLIENT_ID_CONFIGURED) {
+                setError('Google sign-in is not configured. You can still use email and password.');
+                return;
+              }
+              if (isSubmitting || googleLoading) return;
               setGoogleLoading(true);
               startGoogleLogin();
             }}
@@ -163,6 +182,7 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
 
         <button
           className="auth-btn-toggle"
+          disabled={isSubmitting || googleLoading}
           onClick={() => {
             setIsRegister(!isRegister);
             resetForm();

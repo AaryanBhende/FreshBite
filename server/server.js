@@ -1,6 +1,6 @@
+import './config/loadEnv.js';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import compression from 'compression';
@@ -19,8 +19,6 @@ import rushRoutes from './routes/rushRoutes.js';
 import tableRoutes from './routes/tableRoutes.js';
 import kdsRoutes from './routes/kdsRoutes.js';
 import ensureSchema from './config/initSchema.js';
-
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

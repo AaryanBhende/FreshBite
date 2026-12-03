@@ -58,7 +58,7 @@ All endpoints below include the `/api` prefix.
 
 | Router | Methods and paths | Current access behavior |
 | --- | --- | --- |
-| Auth | `POST /auth/register`, `/auth/login`, `/auth/google` | Public; registration always creates `role: "user"`, ignoring client-supplied roles; Google-created accounts default to user. Google login accepts the legacy `{ credential }` ID token or `{ access_token }`; ID tokens are verified for the configured client ID, while access tokens are validated with Google and their verified profile is fetched server-side; returns login data |
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/google` | Public; registration validates required fields and enforces `role: "user"`; password whitespace is preserved for hashing and comparison. Duplicate/invalid inputs return 400 `{ error }`, unexpected DB failures return generic 500 `{ error }`. Google accepts legacy `{ credential }` ID tokens or `{ access_token }`; it resolves the trimmed client ID from `GOOGLE_CLIENT_ID` then `VITE_GOOGLE_CLIENT_ID`, verifies ID-token audience or access-token `aud`/optional `azp`, and fetches the verified access-token profile server-side. New Google accounts default to user. |
 | Users | `GET /users/profile`, `PUT /users/profile` | JWT required |
 | Users | `GET /users/recommendations` | JWT required |
 | Users | `GET /users/admin/segments` | Admin required |
@@ -190,9 +190,9 @@ Avoid returning raw HTML or plain text from an API endpoint. Keep details useful
 
 ## Environment/configuration
 
-`server/.env` is present locally. Environment keys used by source include:
+`server/config/loadEnv.js` loads `server/.env` from a module-relative path before environment-sensitive server modules initialize. This works whether the process starts from the repository root or the `server/` directory; environment variables already supplied by the host take precedence. Environment keys used by source include:
 
-- Server/database/auth: `PORT`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, `DELIVERY_OTP_SECRET`, `API_RATE_LIMIT_MAX`, `DB_CONNECTION_LIMIT`, `DB_QUEUE_LIMIT`, `DB_CONNECT_TIMEOUT_MS`.
+- Server/database/auth: `PORT`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, `DELIVERY_OTP_SECRET`, `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` (Google OAuth server-side ID resolution fallback), `API_RATE_LIMIT_MAX`, `DB_CONNECTION_LIMIT`, `DB_QUEUE_LIMIT`, `DB_CONNECT_TIMEOUT_MS`.
 - Contact email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`.
 - Mailtrap inbox: `MAILTRAP_ACCOUNT_ID`, `MAILTRAP_INBOX_ID`, `MAILTRAP_API_TOKEN`.
 

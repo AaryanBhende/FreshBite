@@ -2,6 +2,7 @@ import { useState, useEffect, useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { formatReservationRange, getReservationRange } from '../utils/reservationSlots';
+import { daySequenceLabels, timestampFor, validCalendarDay } from '../utils/dailySequenceLabels';
 import '../assets/style/profile.css';
 
 
@@ -71,61 +72,10 @@ function filterByMonthYear(records, dateField, month, year) {
   });
 }
 
-function validCalendarDay(value) {
-  if (!value) return null;
-  const text = String(value);
-  const dateOnly = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (dateOnly) {
-    const [, year, month, day] = dateOnly;
-    const check = new Date(Number(year), Number(month) - 1, Number(day));
-    if (check.getFullYear() === Number(year) && check.getMonth() === Number(month) - 1 && check.getDate() === Number(day)) {
-      return `${year}-${month}-${day}`;
-    }
-    return null;
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 function formatCalendarDay(day) {
   if (!day) return 'Date unavailable';
   const [year, month, date] = day.split('-').map(Number);
   return new Date(year, month - 1, date, 12).toLocaleDateString('en-IN', { dateStyle: 'medium' });
-}
-
-function daySequenceLabels(records, { keyOf, dayOf, sortOf, tieOf }) {
-  const labels = new Map();
-  if (!Array.isArray(records) || records.length === 0) return labels;
-  const dated = records.map((record) => ({
-    record,
-    key: keyOf(record),
-    day: validCalendarDay(dayOf(record)),
-    sort: sortOf(record),
-    tie: String(tieOf(record) ?? ''),
-  }));
-  dated.sort((a, b) => {
-    if (a.day && b.day && a.day !== b.day) return a.day.localeCompare(b.day);
-    if (a.day && !b.day) return -1;
-    if (!a.day && b.day) return 1;
-    return a.sort - b.sort || a.tie.localeCompare(b.tie);
-  });
-  const counters = new Map();
-  for (const item of dated) {
-    if (!item.key) continue;
-    if (!item.day) {
-      labels.set(item.key, 'Date unavailable');
-      continue;
-    }
-    const sequence = (counters.get(item.day) || 0) + 1;
-    counters.set(item.day, sequence);
-    labels.set(item.key, String(sequence).padStart(3, '0'));
-  }
-  return labels;
-}
-
-function timestampFor(value) {
-  const timestamp = new Date(value).getTime();
-  return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
 }
 
 function slotMinutes(value) {

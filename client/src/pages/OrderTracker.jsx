@@ -1,8 +1,9 @@
-import { Fragment, useState, useEffect, useContext } from 'react';
+import { Fragment, useState, useEffect, useContext, useMemo } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Circle, GoogleMap, InfoWindow, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
+import { daySequenceLabels, timestampFor } from '../utils/dailySequenceLabels';
 import { announceDeliveryArrival, DELIVERY_TRIP_DURATION_MS, ensureDeliveryTripStarted, readDeliveryTrip } from '../utils/deliveryTrip';
 import '../assets/style/profile.css';
 
@@ -220,6 +221,7 @@ export default function OrderTracker() {
   const { user, token } = useContext(AuthContext);
 
   const [statusData, setStatusData] = useState(null);
+  const [sequenceOrders, setSequenceOrders] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tripStartedAt, setTripStartedAt] = useState(null);
@@ -242,7 +244,39 @@ export default function OrderTracker() {
     return () => clearInterval(interval);
   }, [orderId, token]);
 
+  useEffect(() => {
+    if (!user || !token) return undefined;
+    let cancelled = false;
+    setSequenceOrders(null);
+    (async () => {
+      try {
+        const response = await fetch('/api/orders/user', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await readJsonResponse(response);
+        if (!response.ok) throw new Error(data.error || 'Failed to load order history.');
+        if (!cancelled) setSequenceOrders(Array.isArray(data) ? data : []);
+      } catch {
+        if (!cancelled) setSequenceOrders(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [orderId, token, user]);
+
   const destination = parseCoordinates(statusData);
+  const dailyOrderLabel = useMemo(() => {
+    if (!Array.isArray(sequenceOrders) || !statusData?.order_id) return '—';
+    const records = sequenceOrders.some((order) => order.order_id === statusData.order_id)
+      ? sequenceOrders
+      : [...sequenceOrders, statusData];
+    const labels = daySequenceLabels(records, {
+      keyOf: (order) => order.order_id,
+      dayOf: (order) => order.created_at,
+      sortOf: (order) => timestampFor(order.created_at),
+      tieOf: (order) => order.order_id,
+    });
+    return labels.get(statusData.order_id) || '—';
+  }, [sequenceOrders, statusData?.order_id, statusData?.created_at]);
   const isDelivery = String(statusData?.order_type || '').toLowerCase() === 'delivery';
   const isDineIn = String(statusData?.order_type || '').toLowerCase().replace(/[- ]/g, '') === 'dinein';
   useEffect(() => {
@@ -386,7 +420,7 @@ export default function OrderTracker() {
         <div className="tracker-card">
           <h2>Live Order Tracker</h2>
           <p className="tracker-order-meta">
-            Order <code>{statusData.order_id}</code> &middot; {statusData.order_type} &middot; Placed{' '}
+            Order <code>{dailyOrderLabel}</code> &middot; {statusData.order_type} &middot; Placed{' '}
             {placedDate}
           </p>
 

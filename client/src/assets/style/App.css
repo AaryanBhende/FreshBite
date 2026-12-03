@@ -870,6 +870,7 @@ footer .copyright {
 .auth-btn-primary:hover {
   background-color: #1b5e20;
 }
+.auth-btn-primary:disabled { cursor: wait; opacity: 0.7; }
 .auth-google {
   width: 100%;
   margin-top: 1rem;
