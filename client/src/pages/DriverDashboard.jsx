@@ -149,7 +149,7 @@ function EarningsAreaChart({ rows, range }) {
 
 function KpiBadgeIcon({ type }) {
   if (type === 'deliveries') return <svg viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.7 9-4.7M12 12.2V21m-4.5-9.9 9-4.8" /></svg>;
-  if (type === 'tip') return <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M15.2 8.7c-.6-.7-1.5-1.1-2.8-1.1-1.5 0-2.5.7-2.5 1.8 0 2.8 5.2 1.1 5.2 4 0 1.3-1.1 2.2-2.8 2.2-1.2 0-2.3-.4-3-1.2M12 5.8v12.4" /></svg>;
+  if (type === 'tip') return <svg viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M7 5h11M7 8h11M8 5h3.5a3.5 3.5 0 0 1 0 7H8m0 0 8 7" /></svg>;
   return <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18m-5 5h2" /></svg>;
 }
 
