@@ -191,24 +191,38 @@ export const getDriverAnalytics = async (req, res) => {
   try {
     const driverId = req.user.id;
     const [[summaryRows], [daily], [weekly]] = await Promise.all([
-      pool.query(`SELECT COUNT(DISTINCT order_id) AS completed_deliveries,
-        COALESCE(SUM(delivery_fee + tip_amount), 0) AS total_earnings,
-        COALESCE(SUM(delivery_fee), 0) AS total_delivery_fees,
-        COALESCE(SUM(tip_amount), 0) AS total_tips
-        FROM orders WHERE driver_id = ? AND delivery_status = 'delivered'`, [driverId]),
-      pool.query(`SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS date,
-        COUNT(DISTINCT order_id) AS deliveries,
-        COALESCE(SUM(delivery_fee + tip_amount), 0) AS earnings
-        FROM orders WHERE driver_id = ? AND delivery_status = 'delivered'
-          AND created_at >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 DAY)
-        GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d') ORDER BY DATE_FORMAT(created_at, '%Y-%m-%d')`, [driverId]),
-      pool.query(`SELECT YEARWEEK(created_at, 3) AS week_key,
-        DATE_FORMAT(MIN(DATE_SUB(DATE(created_at), INTERVAL WEEKDAY(created_at) DAY)), '%Y-%m-%d') AS week_start,
-        COUNT(DISTINCT order_id) AS deliveries,
-        COALESCE(SUM(delivery_fee + tip_amount), 0) AS earnings
-        FROM orders WHERE driver_id = ? AND delivery_status = 'delivered'
-          AND created_at >= DATE_SUB(CURRENT_DATE(), INTERVAL 7 WEEK)
-        GROUP BY YEARWEEK(created_at, 3) ORDER BY week_key`, [driverId]),
+      pool.query(`SELECT COUNT(*) AS completed_deliveries,
+        COALESCE(SUM(fees + tips), 0) AS total_earnings,
+        COALESCE(SUM(fees), 0) AS total_delivery_fees,
+        COALESCE(SUM(tips), 0) AS total_tips
+        FROM (
+          SELECT order_id, MAX(COALESCE(delivery_fee, 0)) AS fees, MAX(COALESCE(tip_amount, 0)) AS tips
+          FROM orders WHERE driver_id = ? AND delivery_status = 'delivered'
+          GROUP BY order_id
+        ) AS completed_order_totals`, [driverId]),
+      pool.query(`SELECT order_date AS date, COUNT(*) AS deliveries,
+        COALESCE(SUM(fees + tips), 0) AS earnings,
+        COALESCE(SUM(fees), 0) AS fees, COALESCE(SUM(tips), 0) AS tips
+        FROM (
+          SELECT order_id, DATE_FORMAT(MIN(created_at), '%Y-%m-%d') AS order_date,
+            MAX(COALESCE(delivery_fee, 0)) AS fees, MAX(COALESCE(tip_amount, 0)) AS tips
+          FROM orders WHERE driver_id = ? AND delivery_status = 'delivered'
+            AND created_at >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 DAY)
+          GROUP BY order_id
+        ) AS daily_order_totals
+        GROUP BY order_date ORDER BY order_date`, [driverId]),
+      pool.query(`SELECT week_start, week_key, COUNT(*) AS deliveries,
+        COALESCE(SUM(fees + tips), 0) AS earnings,
+        COALESCE(SUM(fees), 0) AS fees, COALESCE(SUM(tips), 0) AS tips
+        FROM (
+          SELECT order_id, YEARWEEK(MIN(created_at), 3) AS week_key,
+            DATE_FORMAT(DATE_SUB(DATE(MIN(created_at)), INTERVAL WEEKDAY(MIN(created_at)) DAY), '%Y-%m-%d') AS week_start,
+            MAX(COALESCE(delivery_fee, 0)) AS fees, MAX(COALESCE(tip_amount, 0)) AS tips
+          FROM orders WHERE driver_id = ? AND delivery_status = 'delivered'
+            AND created_at >= DATE_SUB(DATE_SUB(CURRENT_DATE(), INTERVAL WEEKDAY(CURRENT_DATE()) DAY), INTERVAL 7 WEEK)
+          GROUP BY order_id
+        ) AS weekly_order_totals
+        GROUP BY week_key, week_start ORDER BY week_key`, [driverId]),
     ]);
     const summary = summaryRows[0];
     const completedDeliveries = Number(summary.completed_deliveries) || 0;
@@ -219,8 +233,8 @@ export const getDriverAnalytics = async (req, res) => {
       total_delivery_fees: Number(summary.total_delivery_fees) || 0,
       total_tips: totalTips,
       average_tip: completedDeliveries ? totalTips / completedDeliveries : 0,
-      daily: daily.map((row) => ({ date: row.date, deliveries: Number(row.deliveries), earnings: Number(row.earnings) })),
-      weekly: weekly.map((row) => ({ week_start: row.week_start, deliveries: Number(row.deliveries), earnings: Number(row.earnings) })),
+      daily: daily.map((row) => ({ date: row.date, deliveries: Number(row.deliveries), earnings: Number(row.earnings), fees: Number(row.fees), tips: Number(row.tips) })),
+      weekly: weekly.map((row) => ({ week_start: row.week_start, deliveries: Number(row.deliveries), earnings: Number(row.earnings), fees: Number(row.fees), tips: Number(row.tips) })),
     });
   } catch (error) { res.status(500).json({ error: error.message }); }
 };

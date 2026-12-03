@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GoogleMap, Marker, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
@@ -11,6 +11,147 @@ const FAILURE_REASONS = [
 ];
 
 const CAFE_LOCATION = { lat: 15.48, lng: 73.808 };
+const CHART_WIDTH = 900;
+const CHART_HEIGHT = 340;
+const CHART_MARGIN = { top: 25, right: 24, bottom: 54, left: 66 };
+
+function formatCurrency(value) {
+  return `₹${(Number(value) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function dateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function localDateFromKey(key) {
+  const match = String(key || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function buildChartRows(analytics, range) {
+  const source = range === 'daily' ? analytics?.daily || [] : analytics?.weekly || [];
+  const values = new Map(source.map((row) => [range === 'daily' ? row.date : row.week_start, row]));
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const dates = [];
+  if (range === 'daily') {
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const date = new Date(today);
+      date.setDate(date.getDate() - offset);
+      dates.push(date);
+    }
+  } else {
+    const monday = new Date(today);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    for (let offset = 7; offset >= 0; offset -= 1) {
+      const date = new Date(monday);
+      date.setDate(date.getDate() - offset * 7);
+      dates.push(date);
+    }
+  }
+  return dates.map((date) => {
+    const key = dateKey(date);
+    const row = values.get(key) || {};
+    return {
+      key,
+      date,
+      label: date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+      period: range === 'weekly'
+        ? `Week of ${date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`
+        : date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      earnings: Number(row.earnings) || 0,
+      fees: Number(row.fees) || 0,
+      tips: Number(row.tips) || 0,
+      deliveries: Number(row.deliveries) || 0,
+    };
+  });
+}
+
+function currencyTick(value) {
+  if (value === 0) return '₹0';
+  if (value >= 1000 && value % 1000 === 0) return `₹${value / 1000}k`;
+  return `₹${value.toLocaleString('en-IN')}`;
+}
+
+function EarningsAreaChart({ rows, range }) {
+  const [activeIndex, setActiveIndex] = useState(null);
+  const plotLeft = CHART_MARGIN.left;
+  const plotRight = CHART_WIDTH - CHART_MARGIN.right;
+  const plotTop = CHART_MARGIN.top;
+  const plotBottom = CHART_HEIGHT - CHART_MARGIN.bottom;
+  const plotHeight = plotBottom - plotTop;
+  const maxEarnings = Math.max(0, ...rows.map((row) => row.earnings));
+  const tickStep = Math.max(500, Math.ceil((maxEarnings / 3) / 500) * 500);
+  const maxY = tickStep * 3;
+  const points = rows.map((row, index) => ({
+    ...row,
+    x: plotLeft + (rows.length <= 1 ? 0 : (index / (rows.length - 1)) * (plotRight - plotLeft)),
+    y: plotBottom - (row.earnings / maxY) * plotHeight,
+  }));
+  const linePath = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ');
+  const areaPath = points.length
+    ? `${linePath} L ${points[points.length - 1].x} ${plotBottom} L ${points[0].x} ${plotBottom} Z`
+    : '';
+  const average = rows.length ? rows.reduce((sum, row) => sum + row.earnings, 0) / rows.length : 0;
+  const averageY = plotBottom - (average / maxY) * plotHeight;
+  const selected = activeIndex === null ? null : points[activeIndex];
+  const selectedSide = activeIndex === 0 ? 'left' : activeIndex === points.length - 1 ? 'right' : 'center';
+  const tooltipClass = selected
+    ? `driver-chart-tooltip driver-chart-tooltip--${selectedSide}${selected.y < 95 ? ' driver-chart-tooltip--below' : ''}`
+    : '';
+
+  return <div className="driver-chart-plot" onMouseLeave={() => setActiveIndex(null)}>
+    <svg className="driver-chart-svg" viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={`${range === 'daily' ? 'Daily' : 'Weekly'} delivery earnings area chart`}>
+      <defs>
+        <linearGradient id="driver-earnings-area" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#15803d" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#15803d" stopOpacity="0.015" />
+        </linearGradient>
+      </defs>
+      {[0, 1, 2, 3].map((tick) => {
+        const value = tickStep * tick;
+        const y = plotBottom - (value / maxY) * plotHeight;
+        return <g key={tick}>
+          <line x1={plotLeft} x2={plotRight} y1={y} y2={y} stroke="#e5e7eb" strokeDasharray="4 5" />
+          <text className="driver-chart-y-label" x={plotLeft - 12} y={y + 4} textAnchor="end">{currencyTick(value)}</text>
+        </g>;
+      })}
+      <line className="driver-chart-average-line" x1={plotLeft} x2={plotRight} y1={averageY} y2={averageY} />
+      <text className="driver-chart-average-label" x={plotRight - 2} y={Math.max(plotTop + 12, averageY - 7)} textAnchor="end">Avg: {formatCurrency(average)}</text>
+      {areaPath && <path d={areaPath} fill="url(#driver-earnings-area)" />}
+      <path d={linePath} className="driver-chart-line" />
+      {points.map((point, index) => <g key={point.key}>
+        <circle
+          className={`driver-chart-point${activeIndex === index ? ' is-active' : ''}`}
+          cx={point.x}
+          cy={point.y}
+          r={activeIndex === index ? 6 : 4.5}
+          tabIndex={0}
+          role="button"
+          aria-label={`${point.period}: ${formatCurrency(point.earnings)}, ${point.deliveries} ${point.deliveries === 1 ? 'delivery' : 'deliveries'}`}
+          onMouseEnter={() => setActiveIndex(index)}
+          onFocus={() => setActiveIndex(index)}
+          onClick={() => setActiveIndex(index)}
+        />
+        <text className="driver-chart-x-label" x={point.x} y={CHART_HEIGHT - 22} textAnchor="middle">{point.label}</text>
+      </g>)}
+    </svg>
+    {selected && <div className={tooltipClass} style={{ left: `${(selected.x / CHART_WIDTH) * 100}%`, top: `${(selected.y / CHART_HEIGHT) * 100}%` }} role="status">
+      <strong>{selected.period}</strong>
+      <span>{formatCurrency(selected.earnings)} total earnings</span>
+      <small>{formatCurrency(selected.fees)} fees + {formatCurrency(selected.tips)} tips</small>
+      <small>{selected.deliveries} {selected.deliveries === 1 ? 'delivery' : 'deliveries'}</small>
+    </div>}
+  </div>;
+}
+
+function KpiBadgeIcon({ type }) {
+  if (type === 'deliveries') return <svg viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.7 9-4.7M12 12.2V21m-4.5-9.9 9-4.8" /></svg>;
+  if (type === 'tip') return <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M15.2 8.7c-.6-.7-1.5-1.1-2.8-1.1-1.5 0-2.5.7-2.5 1.8 0 2.8 5.2 1.1 5.2 4 0 1.3-1.1 2.2-2.8 2.2-1.2 0-2.3-.4-3-1.2M12 5.8v12.4" /></svg>;
+  return <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18m-5 5h2" /></svg>;
+}
 
 function DriverDeliveryRoute({ coordinates, address }) {
   const { isLoaded, loadError } = useLoadScript({ googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY });
@@ -160,9 +301,7 @@ export default function DriverDashboard() {
       await load();
     } catch (error) { setMessage(error.message); }
   };
-  const chartRows = chartRange === 'daily' ? (analytics?.daily || []) : (analytics?.weekly || []);
-  const chartMax = Math.max(1, ...chartRows.map(row => Number(row.earnings) || 0));
-  const currency = value => `₹${(Number(value) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const chartRows = useMemo(() => buildChartRows(analytics, chartRange), [analytics, chartRange]);
   return <main className="driver-dashboard">
     <section className="driver-dashboard-heading">
       <div><p className="driver-dashboard-eyebrow">FreshBite delivery team</p><h1>Welcome, {user?.name}</h1>
@@ -189,9 +328,9 @@ export default function DriverDashboard() {
       <div className="driver-section-heading"><div><h2>Analytics &amp; Earnings</h2><p>Your earnings include delivery fees and 100% of customer tips.</p></div></div>
       {analyticsLoading && !analytics ? <p role="status">Loading your earnings…</p> : analyticsError ? <p className="driver-dashboard-message" role="alert">{analyticsError}</p> : analytics && <>
         <div className="driver-kpi-grid">
-          <article className="driver-kpi-card"><span>Total earnings</span><strong>{currency(analytics.total_earnings)}</strong><small>{currency(analytics.total_delivery_fees)} fees + {currency(analytics.total_tips)} tips</small></article>
-          <article className="driver-kpi-card"><span>Completed deliveries</span><strong>{Number(analytics.total_completed_deliveries) || 0}</strong><small>Successfully delivered</small></article>
-          <article className="driver-kpi-card"><span>Average tip</span><strong>{currency(analytics.average_tip)}</strong><small>Per completed delivery</small></article>
+          <article className="driver-kpi-card"><div className="driver-kpi-label"><span>Total earnings</span><span className="driver-kpi-icon" aria-hidden="true"><KpiBadgeIcon type="wallet" /></span></div><strong>{formatCurrency(analytics.total_earnings)}</strong><small>{formatCurrency(analytics.total_delivery_fees)} fees + {formatCurrency(analytics.total_tips)} tips</small></article>
+          <article className="driver-kpi-card"><div className="driver-kpi-label"><span>Completed deliveries</span><span className="driver-kpi-icon" aria-hidden="true"><KpiBadgeIcon type="deliveries" /></span></div><strong>{Number(analytics.total_completed_deliveries) || 0}</strong><small>Successfully delivered</small></article>
+          <article className="driver-kpi-card"><div className="driver-kpi-label"><span>Average tip</span><span className="driver-kpi-icon" aria-hidden="true"><KpiBadgeIcon type="tip" /></span></div><strong>{formatCurrency(analytics.average_tip)}</strong><small>Per completed delivery</small></article>
         </div>
         <section className="driver-earnings-chart">
           <header><div><h3>Earnings over time</h3><p>Completed deliveries and their driver earnings</p></div>
@@ -200,13 +339,7 @@ export default function DriverDashboard() {
               <button className={chartRange === 'weekly' ? 'active' : ''} onClick={() => setChartRange('weekly')}>Weekly</button>
             </div>
           </header>
-          {!chartRows.length ? <p className="driver-chart-empty">Completed delivery earnings will appear here.</p> : <div className="driver-chart-rows">
-            {chartRows.map(row => <div className="driver-chart-row" key={row.date || row.week_start}>
-              <span className="driver-chart-period">{new Date(`${row.date || row.week_start}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{chartRange === 'weekly' ? ' week' : ''}</span>
-              <div className="driver-chart-track"><span style={{ width: `${Math.max(4, (Number(row.earnings) / chartMax) * 100)}%` }} /></div>
-              <strong>{currency(row.earnings)}</strong><small>{row.deliveries} {row.deliveries === 1 ? 'delivery' : 'deliveries'}</small>
-            </div>)}
-          </div>}
+          <EarningsAreaChart rows={chartRows} range={chartRange} />
         </section>
       </>}
     </section> : <>
