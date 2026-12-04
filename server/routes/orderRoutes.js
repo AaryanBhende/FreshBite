@@ -6,7 +6,7 @@ import {
   deleteOrder,
   getUserOrders,
   getOrderStatus,
-  markDeliveryFailureRead, markDeliveryPickedUp, getDriverOrders, getDriverAnalytics, updateDriverDelivery,
+  markDeliveryFailureRead, markDeliveryPickedUp, getDriverOrders, getDriverOrderHistory, getDriverAnalytics, updateDriverDelivery,
   generateDeliveryOtp, verifyDeliveryOtp,
 } from '../controllers/orderController.js';
 import { verifyToken, verifyAdmin, verifyDriver, optionalAuth } from '../middleware/authMiddleware.js';
@@ -19,6 +19,7 @@ router.get('/', verifyAdmin, getOrders);
 router.put('/:orderId/failure-read', verifyAdmin, markDeliveryFailureRead);
 router.put('/:orderId/picked-up', verifyAdmin, asyncHandler(markDeliveryPickedUp));
 router.get('/driver/analytics', verifyDriver, getDriverAnalytics);
+router.get('/driver/history', verifyDriver, getDriverOrderHistory);
 router.get('/driver/assigned', verifyDriver, getDriverOrders);
 router.post('/driver/:orderId/delivery-otp', verifyDriver, asyncHandler(generateDeliveryOtp));
 router.put('/driver/:orderId/status', verifyDriver, asyncHandler(updateDriverDelivery));

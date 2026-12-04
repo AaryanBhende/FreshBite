@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GoogleMap, Marker, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
@@ -153,6 +153,88 @@ function KpiBadgeIcon({ type }) {
   return <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18m-5 5h2" /></svg>;
 }
 
+function deliveryStatusLabel(status) {
+  return ({ assigned: 'Assigned', accepted: 'Accepted', picked_up: 'Out for delivery', awaiting_otp: 'Awaiting customer code', delivered: 'Delivered', failed: 'Failed' })[status] || 'Status unavailable';
+}
+
+function kitchenStatusLabel(status) {
+  return ({ pending: 'In kitchen queue', preparing: 'In preparation', ready: 'Kitchen ready' })[status] || 'Kitchen status unavailable';
+}
+
+function historyTimestamp(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function createEmptyHistoryPage() {
+  return {
+    deliveries: [],
+    pagination: { page: 1, limit: 5, total: 0, totalPages: 0, hasMore: false },
+    summary: { deliveries: 0, fees: 0, tips: 0, payout: 0 },
+  };
+}
+
+function DeliveryHistoryPagination({ idPrefix, pagination, value, onValueChange, onPageChange, disabled = false }) {
+  const page = Number(pagination?.page) || 1;
+  const limit = Number(pagination?.limit) || 5;
+  const total = Number(pagination?.total) || 0;
+  const totalPages = Number(pagination?.totalPages) || 0;
+  const firstIndex = total ? (page - 1) * limit + 1 : 0;
+  const lastIndex = total ? Math.min(page * limit, total) : 0;
+  const boundaryDisabled = disabled || totalPages === 0;
+  const jump = (event) => {
+    event.preventDefault();
+    const entered = Number(value);
+    if (!Number.isSafeInteger(entered) || totalPages === 0) return;
+    const target = Math.min(totalPages, Math.max(1, entered));
+    onValueChange(String(target));
+    onPageChange(target);
+  };
+
+  return <div className="driver-history-pagination">
+    <p className="driver-history-range" aria-live="polite">{total ? `${firstIndex}–${lastIndex} of ${total}` : '0 of 0'}</p>
+    <div className="driver-history-pagination-controls">
+      <button type="button" onClick={() => onPageChange(1)} disabled={boundaryDisabled || page <= 1}>First</button>
+      <button type="button" onClick={() => onPageChange(Math.max(1, page - 1))} disabled={boundaryDisabled || page <= 1}>Previous</button>
+      <form onSubmit={jump} aria-label={`Jump to ${idPrefix} page`}>
+        <label htmlFor={`${idPrefix}-page-input`}>Go to page</label>
+        <input id={`${idPrefix}-page-input`} type="number" min="1" max={totalPages || 1} step="1" value={value} onChange={(event) => onValueChange(event.target.value)} disabled={boundaryDisabled} />
+        <button type="submit" disabled={boundaryDisabled}>Go</button>
+      </form>
+      <button type="button" onClick={() => onPageChange(Math.min(totalPages, page + 1))} disabled={boundaryDisabled || page >= totalPages}>Next</button>
+      <button type="button" onClick={() => onPageChange(totalPages)} disabled={boundaryDisabled || page >= totalPages}>Last</button>
+    </div>
+  </div>;
+}
+
+function DeliveryHistoryCards({ deliveries }) {
+  return <div className="driver-history-list">
+    {deliveries.map((order) => {
+      const fees = Number(order.delivery_fee) || 0;
+      const tips = Number(order.tip_amount) || 0;
+      return <article className="driver-order-card driver-history-card" key={order.order_id}>
+        <header className="driver-order-card-heading">
+          <div><span className="driver-order-label">DELIVERY ORDER</span><h3>#{order.order_id}</h3><time dateTime={order.created_at}>{historyTimestamp(order.created_at)}</time></div>
+          <div className="driver-history-badges">
+            <span className={`driver-status-pill driver-history-status--${order.delivery_status || 'unknown'}`}>{deliveryStatusLabel(order.delivery_status)}</span>
+            <span className={`driver-history-kitchen driver-history-kitchen--${order.kitchen_status || 'unknown'}`}>{kitchenStatusLabel(order.kitchen_status)}</span>
+          </div>
+        </header>
+        <div className="driver-order-facts driver-history-facts">
+          <div><span>Customer</span><strong>{order.customer_name || 'Guest'}</strong></div>
+          <div><span>Delivery address</span><strong>{order.address || 'Address unavailable'}</strong></div>
+          <div className="driver-history-payout"><span>Driver payout</span><strong>{formatCurrency(fees + tips)}</strong><small>{formatCurrency(fees)} fees + {formatCurrency(tips)} tips</small></div>
+        </div>
+        <div className="driver-order-items driver-history-items">
+          <h4>Items</h4>
+          {order.items?.length ? <ul>{order.items.map((item, index) => <li key={`${item.title}-${index}`}><span>{item.title}</span><strong>× {item.quantity}</strong>{item.notes && <small>{item.notes}</small>}</li>)}</ul> : <p>Item details unavailable.</p>}
+          {order.delivery_failure_reason && <p className="driver-history-failure">Failure reason: {order.delivery_failure_reason}</p>}
+        </div>
+      </article>;
+    })}
+  </div>;
+}
+
 function DriverDeliveryRoute({ coordinates, address }) {
   const { isLoaded, loadError } = useLoadScript({ googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY });
   const [map, setMap] = useState(null);
@@ -222,6 +304,15 @@ export default function DriverDashboard() {
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsError, setAnalyticsError] = useState('');
   const [chartRange, setChartRange] = useState('daily');
+  const [historyPageData, setHistoryPageData] = useState(createEmptyHistoryPage);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageInput, setHistoryPageInput] = useState('1');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const historyRequestVersion = useRef(0);
+  const [historyStartDate, setHistoryStartDate] = useState('');
+  const [historyEndDate, setHistoryEndDate] = useState('');
+  const [dateRangeError, setDateRangeError] = useState('');
   const load = async () => {
     try {
       const response = await fetch('/api/orders/driver/assigned', { headers: { Authorization: `Bearer ${token}` } });
@@ -252,6 +343,33 @@ export default function DriverDashboard() {
       } else setMessage(data.error || 'Could not refresh assigned deliveries.');
     } catch { setMessage('Could not refresh assigned deliveries.'); }
   };
+  const loadHistory = useCallback(async (page = historyPage) => {
+    const requestVersion = ++historyRequestVersion.current;
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '5' });
+      if (historyStartDate) params.set('start_date', historyStartDate);
+      if (historyEndDate) params.set('end_date', historyEndDate);
+      const response = await fetch(`/api/orders/driver/history?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+      const data = await readJsonResponse(response);
+      if (!response.ok) throw new Error(data.error || 'Could not load delivery history.');
+      if (requestVersion !== historyRequestVersion.current) return;
+      setHistoryPageData({
+        deliveries: Array.isArray(data.deliveries) ? data.deliveries : [],
+        pagination: data.pagination || createEmptyHistoryPage().pagination,
+        summary: data.summary || createEmptyHistoryPage().summary,
+      });
+      const returnedPage = Number(data.pagination?.page) || page;
+      setHistoryPage(returnedPage);
+      setHistoryPageInput(String(returnedPage));
+    } catch (error) {
+      if (requestVersion !== historyRequestVersion.current) return;
+      setHistoryError(error.message || 'Could not load delivery history.');
+    } finally {
+      if (requestVersion === historyRequestVersion.current) setHistoryLoading(false);
+    }
+  }, [historyEndDate, historyPage, historyStartDate, token]);
   useEffect(() => {
     observedKitchenStatuses.current = null;
     setReadyNotifications([]);
@@ -259,6 +377,22 @@ export default function DriverDashboard() {
     const timer = setInterval(load, 5000);
     return () => clearInterval(timer);
   }, [token]);
+  useEffect(() => {
+    if (!token || activeView !== 'deliveries') return undefined;
+    if (dateRangeError) {
+      historyRequestVersion.current += 1;
+      setHistoryLoading(false);
+      return undefined;
+    }
+    historyRequestVersion.current += 1;
+    setHistoryError('');
+    loadHistory(historyPage);
+    const timer = setInterval(() => loadHistory(historyPage), 30000);
+    return () => {
+      historyRequestVersion.current += 1;
+      clearInterval(timer);
+    };
+  }, [activeView, dateRangeError, historyPage, loadHistory, token]);
   useEffect(() => {
     if (activeView !== 'analytics') return;
     let cancelled = false;
@@ -285,6 +419,7 @@ export default function DriverDashboard() {
       setMessage(data.message);
       if (status === 'failed') setDeliveryOtps(current => { const next = { ...current }; delete next[orderId]; return next; });
       await load();
+      await loadHistory();
     } catch (error) { setMessage(error.message); }
   };
   const generateDeliveryOtp = async (orderId) => {
@@ -299,6 +434,7 @@ export default function DriverDashboard() {
       setOtpExpiries(current => ({ ...current, [orderId]: data.expires_at }));
       setMessage(data.message);
       await load();
+      await loadHistory();
     } catch (error) { setMessage(error.message); }
   };
   const chartRows = useMemo(() => buildChartRows(analytics, chartRange), [analytics, chartRange]);
@@ -377,6 +513,51 @@ export default function DriverDashboard() {
         </div>
       </>}
     </article>)}</div>}
+    <section className="driver-history-section" aria-labelledby="driver-history-title">
+      <div className="driver-section-heading driver-history-heading">
+        <div><h2 id="driver-history-title">Deliveries History</h2><p>Completed, active, and failed deliveries assigned to you.</p></div>
+        <button type="button" className="driver-history-refresh" onClick={() => loadHistory()} disabled={historyLoading || Boolean(dateRangeError)}>Refresh</button>
+      </div>
+      <div className="driver-date-history-filter" aria-label="Filter deliveries by date range">
+        <label htmlFor="driver-history-start-date">From</label>
+        <input id="driver-history-start-date" type="date" value={historyStartDate} onChange={(event) => {
+          const nextDate = event.target.value;
+          setHistoryStartDate(nextDate);
+          setHistoryPage(1);
+          setHistoryPageInput('1');
+          setDateRangeError(nextDate && historyEndDate && nextDate > historyEndDate ? 'Start date must be on or before end date.' : '');
+        }} />
+        <label htmlFor="driver-history-end-date">To</label>
+        <input id="driver-history-end-date" type="date" value={historyEndDate} onChange={(event) => {
+          const nextDate = event.target.value;
+          setHistoryEndDate(nextDate);
+          setHistoryPage(1);
+          setHistoryPageInput('1');
+          setDateRangeError(historyStartDate && nextDate && historyStartDate > nextDate ? 'Start date must be on or before end date.' : '');
+        }} />
+        {(historyStartDate || historyEndDate) && <button type="button" onClick={() => {
+          setHistoryStartDate('');
+          setHistoryEndDate('');
+          setHistoryPage(1);
+          setHistoryPageInput('1');
+          setDateRangeError('');
+        }}>Clear</button>}
+      </div>
+      {dateRangeError && <p className="driver-history-error" role="alert">{dateRangeError}</p>}
+      {historyLoading ? <p className="driver-history-state" role="status">Loading delivery history…</p>
+        : historyError ? <p className="driver-history-error" role="alert">{historyError}</p>
+          : historyPageData.deliveries.length ? <DeliveryHistoryCards deliveries={historyPageData.deliveries} />
+            : <p className="driver-history-state">No deliveries have been assigned to you yet.</p>}
+      <DeliveryHistoryPagination
+        idPrefix="all-deliveries"
+        pagination={historyPageData.pagination}
+        value={historyPageInput}
+        onValueChange={setHistoryPageInput}
+        onPageChange={setHistoryPage}
+        disabled={historyLoading || Boolean(historyError) || Boolean(dateRangeError)}
+      />
+    </section>
+
     </>}
   </main>;
 }

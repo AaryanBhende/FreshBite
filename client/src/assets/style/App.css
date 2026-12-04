@@ -1615,3 +1615,63 @@ footer { flex-shrink: 0; }
   .driver-chart-x-label { font-size: 10px; }
   .driver-chart-tooltip { min-width: 0; }
 }
+.driver-history-section { display: grid; gap: .85rem; margin-top: 2.5rem; }
+.driver-history-heading { align-items: center; margin-bottom: 0; }
+.driver-history-refresh { min-height: 40px; padding: .55rem .85rem; border: 1px solid #cbdccf; border-radius: 9px; background: #fff; color: #28613b; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+.driver-history-refresh:hover:not(:disabled) { background: #f1f8f2; }
+.driver-history-refresh:disabled { cursor: wait; opacity: .65; }
+.driver-history-list { display: grid; gap: 1rem; }
+.driver-history-card { box-shadow: 0 7px 22px rgba(24, 62, 40, .055); }
+.driver-history-card .driver-order-card-heading { align-items: flex-start; }
+.driver-history-card time { display: block; margin-top: .4rem; color: #758278; font-size: .78rem; }
+.driver-history-badges { display: grid; justify-items: end; gap: .45rem; }
+.driver-history-status--delivered { background: #e0f2e5; color: #27613a; }
+.driver-history-status--failed { background: #fde8e7; color: #9d332e; }
+.driver-history-status--awaiting_otp { background: #e6efff; color: #315b91; }
+.driver-history-status--picked_up { background: #e9e5f8; color: #5e4a8c; }
+.driver-history-status--assigned { background: #fff2d8; color: #895a08; }
+.driver-history-status--accepted { background: #e0f2e5; color: #27613a; }
+.driver-history-status--unknown { background: #edf0ee; color: #59675e; }
+.driver-history-kitchen { padding: .35rem .65rem; border-radius: 999px; background: #edf0ee; color: #59675e; font-size: .73rem; font-weight: 700; white-space: nowrap; }
+.driver-history-kitchen--ready { background: #e0f2e5; color: #27613a; }
+.driver-history-kitchen--preparing { background: #fff2d8; color: #895a08; }
+.driver-history-kitchen--pending { background: #edf0ee; color: #59675e; }
+.driver-history-kitchen--unknown { background: #edf0ee; color: #59675e; }
+.driver-history-facts { grid-template-columns: minmax(120px, .65fr) minmax(180px, 1.5fr) minmax(150px, .8fr); }
+.driver-history-payout strong, .driver-history-payout small { font-variant-numeric: tabular-nums; }
+.driver-history-items { padding-bottom: .15rem; }
+.driver-history-items > p { margin: .25rem 0 0; color: #718078; font-size: .85rem; }
+.driver-history-items > .driver-history-failure { margin-top: .75rem; color: #9d332e; }
+.driver-history-state { margin: 0; padding: 1.1rem; border: 1px dashed #cbd9ce; border-radius: 12px; color: #64756a; background: #fbfdfb; text-align: center; }
+.driver-history-error { margin: 0; padding: .8rem 1rem; border-radius: 9px; color: #9d332e; background: #fde8e7; }
+.driver-history-pagination { display: flex; align-items: center; justify-content: space-between; gap: .8rem 1rem; flex-wrap: wrap; }
+.driver-history-range { margin: 0; color: #52675a; font-size: .85rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.driver-history-pagination-controls { display: flex; align-items: center; justify-content: flex-end; gap: .4rem; flex-wrap: wrap; }
+.driver-history-pagination-controls button,
+.driver-date-history-filter button { min-height: 38px; padding: .45rem .7rem; border: 1px solid #cbdccf; border-radius: 8px; background: #fff; color: #28613b; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+.driver-history-pagination-controls button:hover:not(:disabled),
+.driver-date-history-filter button:hover { background: #f1f8f2; }
+.driver-history-pagination-controls button:disabled { cursor: not-allowed; opacity: .5; }
+.driver-history-pagination-controls form { display: flex; align-items: center; gap: .35rem; }
+.driver-history-pagination-controls label,
+.driver-date-history-filter label { color: #64756a; font-size: .76rem; font-weight: 700; }
+.driver-history-pagination-controls input,
+.driver-date-history-filter input { min-height: 38px; padding: .4rem .5rem; border: 1px solid #cbdccf; border-radius: 8px; color: #20372a; background: #fff; font: inherit; font-size: .82rem; }
+.driver-history-pagination-controls input { width: 4.2rem; }
+.driver-history-pagination-controls input:disabled { background: #f3f5f3; }
+.driver-date-history-filter { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.driver-date-history-summary { display: flex; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid #dce9df; border-radius: 10px; background: #f5faf6; color: #486451; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.driver-date-history-summary strong { color: #204b31; }
+.driver-date-history-summary span { color: #617268; }
+@media (max-width: 768px) {
+  .driver-history-facts { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .driver-history-card .driver-order-card-heading { flex-direction: column; }
+  .driver-history-badges { display: flex; align-items: flex-start; justify-items: start; flex-wrap: wrap; }
+  .driver-history-heading { align-items: flex-start; }
+  .driver-date-history-filter { align-items: flex-start; }
+  .driver-history-pagination { align-items: flex-start; flex-direction: column; }
+  .driver-history-pagination-controls { justify-content: flex-start; }
+  .driver-history-pagination-controls form { order: 1; width: 100%; flex-wrap: wrap; }
+}

@@ -140,6 +140,110 @@ export const getDriverOrders = async (req, res) => {
   } catch (error) { res.status(500).json({ error: error.message }); }
 };
 
+export const getDriverOrderHistory = async (req, res) => {
+  const { start_date: startDate, end_date: endDate } = req.query;
+  const isValidDate = (value) => {
+    if (value === undefined) return true;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  if (!isValidDate(startDate) || !isValidDate(endDate)) {
+    return res.status(400).json({ error: 'start_date and end_date must be valid dates in YYYY-MM-DD format.' });
+  }
+  if (startDate && endDate && startDate > endDate) {
+    return res.status(400).json({ error: 'start_date must be on or before end_date.' });
+  }
+
+  const rawPage = Number(req.query.page);
+  const requestedPage = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isSafeInteger(rawLimit) ? Math.min(50, Math.max(1, rawLimit)) : 5;
+  const driverId = req.user.id;
+  const conditions = ['driver_id = ?', 'order_type = ?'];
+  const filterParams = [driverId, 'Delivery'];
+  if (startDate) { conditions.push('DATE(created_at) >= ?'); filterParams.push(startDate); }
+  if (endDate) { conditions.push('DATE(created_at) <= ?'); filterParams.push(endDate); }
+  const where = `WHERE ${conditions.join(' AND ')}`;
+
+  try {
+    const [[summaryRows]] = await pool.query(`
+      SELECT COUNT(*) AS total, COALESCE(SUM(fees), 0) AS fees,
+        COALESCE(SUM(tips), 0) AS tips, COALESCE(SUM(fees + tips), 0) AS payout
+      FROM (
+        SELECT order_id, MAX(COALESCE(delivery_fee, 0)) AS fees, MAX(COALESCE(tip_amount, 0)) AS tips
+        FROM orders ${where}
+        GROUP BY order_id
+      ) AS per_order_totals
+    `, filterParams);
+    const total = Number(summaryRows?.total) || 0;
+    const totalPages = Math.ceil(total / limit);
+    const page = Math.min(requestedPage, totalPages || 1);
+    const offset = (page - 1) * limit;
+    const [orderGroups] = await pool.query(`
+      SELECT order_id, MAX(created_at) AS latest_created_at
+      FROM orders ${where}
+      GROUP BY order_id
+      ORDER BY latest_created_at DESC, order_id DESC
+      LIMIT ? OFFSET ?
+    `, [...filterParams, limit, offset]);
+
+    let rows = [];
+    if (orderGroups.length) {
+      const orderIds = orderGroups.map((group) => group.order_id);
+      const placeholders = orderIds.map(() => '?').join(', ');
+      const [orderRows] = await pool.query(`
+        SELECT o.order_id, o.order_type, o.address, o.delivery_status, o.kitchen_status,
+          o.delivery_failure_reason, o.created_at, o.delivery_fee, o.tip_amount,
+          u.name AS customer_name, o.title, o.quantity, o.notes
+        FROM orders o LEFT JOIN users u ON u.id = o.user_id
+        WHERE o.driver_id = ? AND o.order_type = ? AND o.order_id IN (${placeholders})
+        ORDER BY o.created_at DESC, o.order_id DESC, o.id DESC
+      `, [driverId, 'Delivery', ...orderIds]);
+      rows = orderRows;
+    }
+
+    const groups = new Map(orderGroups.map((group) => [group.order_id, {
+      order_id: group.order_id,
+      order_type: 'Delivery',
+      created_at: group.latest_created_at,
+      delivery_fee: 0,
+      tip_amount: 0,
+      items: [],
+    }]));
+    for (const row of rows) {
+      const group = groups.get(row.order_id);
+      group.address = row.address;
+      group.delivery_status = row.delivery_status;
+      group.kitchen_status = row.kitchen_status;
+      group.delivery_failure_reason = row.delivery_failure_reason;
+      group.customer_name = row.customer_name;
+      group.delivery_fee = Math.max(group.delivery_fee, Number(row.delivery_fee) || 0);
+      group.tip_amount = Math.max(group.tip_amount, Number(row.tip_amount) || 0);
+      group.items.push({ title: row.title, quantity: row.quantity, notes: row.notes });
+    }
+
+    res.json({
+      deliveries: [...groups.values()],
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasMore: offset + orderGroups.length < total,
+      },
+      summary: {
+        deliveries: total,
+        fees: Number(summaryRows?.fees) || 0,
+        tips: Number(summaryRows?.tips) || 0,
+        payout: Number(summaryRows?.payout) || 0,
+      },
+    });
+  } catch {
+    res.status(500).json({ error: 'Could not load driver delivery history.' });
+  }
+};
+
 const hashDeliveryOtp = (otp) => createHmac('sha256', process.env.DELIVERY_OTP_SECRET || process.env.JWT_SECRET || 'freshbite_secret_key_123').update(otp).digest();
 
 export const generateDeliveryOtp = async (req, res) => {
