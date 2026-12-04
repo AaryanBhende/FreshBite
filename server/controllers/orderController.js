@@ -181,12 +181,30 @@ export const getDriverOrderHistory = async (req, res) => {
     const page = Math.min(requestedPage, totalPages || 1);
     const offset = (page - 1) * limit;
     const [orderGroups] = await pool.query(`
-      SELECT order_id, MAX(created_at) AS latest_created_at
-      FROM orders ${where}
-      GROUP BY order_id
-      ORDER BY latest_created_at DESC, order_id DESC
-      LIMIT ? OFFSET ?
-    `, [...filterParams, limit, offset]);
+      SELECT page_groups.order_id, page_groups.latest_created_at, page_groups.created_day,
+        (
+          SELECT COUNT(*)
+          FROM (
+            SELECT order_id, MAX(created_at) AS latest_created_at
+            FROM orders
+            WHERE driver_id = ? AND order_type = 'Delivery'
+            GROUP BY order_id
+          ) AS all_driver_groups
+          WHERE DATE(all_driver_groups.latest_created_at) = DATE(page_groups.latest_created_at)
+            AND (
+              all_driver_groups.latest_created_at < page_groups.latest_created_at
+              OR (all_driver_groups.latest_created_at = page_groups.latest_created_at AND BINARY all_driver_groups.order_id <= BINARY page_groups.order_id)
+            )
+        ) AS daily_sequence
+      FROM (
+        SELECT order_id, MAX(created_at) AS latest_created_at, DATE(MAX(created_at)) AS created_day
+        FROM orders ${where}
+        GROUP BY order_id
+        ORDER BY latest_created_at DESC, order_id DESC
+        LIMIT ? OFFSET ?
+      ) AS page_groups
+      ORDER BY page_groups.latest_created_at DESC, page_groups.order_id DESC
+    `, [driverId, ...filterParams, limit, offset]);
 
     let rows = [];
     if (orderGroups.length) {
@@ -207,6 +225,8 @@ export const getDriverOrderHistory = async (req, res) => {
       order_id: group.order_id,
       order_type: 'Delivery',
       created_at: group.latest_created_at,
+      created_day: group.created_day,
+      daily_sequence: Number(group.daily_sequence),
       delivery_fee: 0,
       tip_amount: 0,
       items: [],

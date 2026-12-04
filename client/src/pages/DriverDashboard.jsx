@@ -2,6 +2,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { GoogleMap, Marker, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
+import { validCalendarDay } from '../utils/dailySequenceLabels';
 import '../assets/style/profile.css';
 
 const FAILURE_REASONS = [
@@ -166,6 +167,15 @@ function historyTimestamp(value) {
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+function deliveryGroupLabel(order) {
+  const day = validCalendarDay(order.created_day || order.created_at);
+  const sequence = Number(order.daily_sequence);
+  if (!day) return 'Date unavailable';
+  const [year, month, date] = day.split('-');
+  const sequenceLabel = Number.isSafeInteger(sequence) && sequence > 0 ? String(sequence).padStart(3, '0') : '—';
+  return `${date}${month}${year}-${sequenceLabel}`;
+}
+
 function createEmptyHistoryPage() {
   return {
     deliveries: [],
@@ -214,7 +224,7 @@ function DeliveryHistoryCards({ deliveries }) {
       const tips = Number(order.tip_amount) || 0;
       return <article className="driver-order-card driver-history-card" key={order.order_id}>
         <header className="driver-order-card-heading">
-          <div><span className="driver-order-label">DELIVERY ORDER</span><h3>#{order.order_id}</h3><time dateTime={order.created_at}>{historyTimestamp(order.created_at)}</time></div>
+          <div><span className="driver-order-label">DELIVERY ORDER</span><h3>{deliveryGroupLabel(order)}</h3><time dateTime={order.created_at}>{historyTimestamp(order.created_at)}</time></div>
           <div className="driver-history-badges">
             <span className={`driver-status-pill driver-history-status--${order.delivery_status || 'unknown'}`}>{deliveryStatusLabel(order.delivery_status)}</span>
             <span className={`driver-history-kitchen driver-history-kitchen--${order.kitchen_status || 'unknown'}`}>{kitchenStatusLabel(order.kitchen_status)}</span>
