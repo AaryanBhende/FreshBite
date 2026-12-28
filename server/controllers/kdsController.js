@@ -6,23 +6,24 @@ const groupOrders = (rows) => {
     if (!orders.has(row.order_id)) orders.set(row.order_id, {
       order_id: row.order_id, order_type: row.order_type, created_at: row.created_at,
       kitchen_status: row.kitchen_status, table_id: row.table_id, table_number: row.table_number,
-      table_zone: row.table_zone, customer_name: row.customer_name, items: [],
+      table_zone: row.table_zone, customer_name: row.customer_name,
+      kot_generated: Boolean(row.kot_generated), items: [],
     });
     orders.get(row.order_id).items.push({
       id: row.id, title: row.title, quantity: row.quantity, notes: row.notes,
-      is_cooked: Boolean(row.is_cooked),
+      is_cooked: Boolean(row.is_cooked), item_status: row.item_status,
     });
   }
   return [...orders.values()];
 };
 
 const loadOrders = async (where, params) => {
-  const [rows] = await pool.query(`SELECT o.id, o.order_id, o.order_type, o.created_at, o.kitchen_status,
-    o.title, o.quantity, o.notes, o.is_cooked, o.table_id, t.table_number, t.zone AS table_zone,
+  const [rows] = await pool.query(`SELECT o.id, o.order_id, o.order_type, o.created_at, o.kitchen_status, o.kot_generated,
+    o.title, o.quantity, o.notes, o.is_cooked, o.item_status, o.table_id, t.table_number, t.zone AS table_zone,
     u.name AS customer_name
     FROM orders o LEFT JOIN users u ON u.id = o.user_id
     LEFT JOIN \`tables\` t ON t.id = o.table_id
-    WHERE ${where} ORDER BY o.created_at ASC, o.order_id`, params);
+    WHERE ${where} AND o.is_cancelled = 0 ORDER BY o.created_at ASC, o.order_id`, params);
   return groupOrders(rows);
 };
 
@@ -31,7 +32,8 @@ export const getKitchenOrders = async (req, res) => {
     const type = req.query.type;
     if (type && !['Dine In', 'Delivery', 'Takeout'].includes(type))
       return res.status(400).json({ error: 'Invalid order type.' });
-    const where = `o.kitchen_status IN ('pending','preparing') AND o.completed = 0${type ? ' AND o.order_type = ?' : ''}`;
+    const where = `o.kitchen_status IN ('pending','preparing') AND o.completed = 0
+      AND o.kot_generated = 1${type ? ' AND o.order_type = ?' : ''}`;
     res.json({ orders: await loadOrders(where, type ? [type] : []) });
   } catch (error) { res.status(500).json({ error: error.message }); }
 };
@@ -73,8 +75,20 @@ export const updateKitchenStatus = async (req, res) => {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [rows] = await connection.query('SELECT id, kitchen_status FROM orders WHERE order_id = ? FOR UPDATE', [req.params.id]);
+    const [rows] = await connection.query('SELECT id, kitchen_status, order_type, kot_generated FROM orders WHERE order_id = ? FOR UPDATE', [req.params.id]);
     if (!rows.length) { await connection.rollback(); return res.status(404).json({ error: 'Order not found.' }); }
+    if (rows[0].order_type === 'Takeout') {
+      await connection.rollback();
+      return res.status(400).json({ error: 'Takeout tickets are view-only in the KDS and are transitioned by the operator.' });
+    }
+    if (rows[0].order_type === 'Delivery') {
+      await connection.rollback();
+      return res.status(400).json({ error: 'Delivery tickets are view-only in the KDS and are transitioned by the operator.' });
+    }
+    if (rows[0].order_type === 'Dine In') {
+      await connection.rollback();
+      return res.status(400).json({ error: 'Dine-in tickets are view-only in the KDS and are transitioned by the operator.' });
+    }
     if (status === 'ready') {
       const [items] = await connection.query('SELECT order_type, is_cooked FROM orders WHERE order_id = ?', [req.params.id]);
       if (items[0]?.order_type === 'Dine In' && items.some(item => !item.is_cooked)) {
@@ -99,10 +113,15 @@ export const bumpKitchenItem = async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT o.id, o.order_type, o.kitchen_status FROM orders o WHERE o.id = ?', [req.params.itemId]);
     if (!rows.length) return res.status(404).json({ error: 'Order item not found.' });
-    if (rows[0].order_type !== 'Dine In') return res.status(400).json({ error: 'Item bumping is available for dine-in orders only.' });
-    if (rows[0].kitchen_status === 'ready') return res.status(409).json({ error: 'This order is already ready.' });
-    await pool.query('UPDATE orders SET is_cooked = IF(is_cooked = 1, 0, 1) WHERE id = ?', [req.params.itemId]);
-    const [[item]] = await pool.query('SELECT is_cooked FROM orders WHERE id = ?', [req.params.itemId]);
-    res.json({ is_cooked: Boolean(item.is_cooked) });
+    if (rows[0].order_type === 'Takeout') {
+      return res.status(400).json({ error: 'Takeout items cannot be bumped from the KDS.' });
+    }
+    if (rows[0].order_type === 'Delivery') {
+      return res.status(400).json({ error: 'Delivery items cannot be bumped from the KDS.' });
+    }
+    if (rows[0].order_type === 'Dine In') {
+      return res.status(400).json({ error: 'Dine-in items are view-only in the KDS and are transitioned by the operator.' });
+    }
+    return res.status(400).json({ error: 'Item bumping is disabled in the KDS.' });
   } catch (error) { res.status(500).json({ error: error.message }); }
 };

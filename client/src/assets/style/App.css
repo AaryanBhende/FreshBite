@@ -146,14 +146,29 @@ body {
   list-style: none;
 }
 .navbar nav a {
-  color: #489c7f;
+  color: #b8e0d2;
   text-decoration: none;
   font-weight: 500;
   transition: color 0.2s;
 }
+.navbar nav a[data-text] {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.navbar nav a[data-text]::after {
+  content: attr(data-text);
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+  font-weight: 700;
+}
 .navbar nav a:hover,
 .navbar nav a.active {
-  color: white;
+  color: #ffffff;
   font-weight: 700;
 }
 
@@ -169,6 +184,14 @@ body {
 .navbar-username {
   color: #e6f4ea;
   font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.navbar-profile-icon {
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 .navbar-logout-btn {
   background: transparent;
@@ -930,6 +953,35 @@ footer .copyright {
 .auth-btn-cancel:hover {
   background-color: #b3b3b3;
 }
+/* --- Hide or show password --- */
+.password-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+/* Adds space on the right so long passwords don't overlap the button */
+.password-input-wrapper .auth-input {
+  width: 100%;
+  padding-right: 4rem; 
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #555;
+  padding: 4px;
+}
+
+.password-toggle-btn:hover {
+  color: #000;
+}
 
 
 .about-page {
@@ -1312,8 +1364,11 @@ img, video, iframe { max-width: 100%; }
     padding-top: 1.25rem;
     border-bottom: none;
   }
+  .navbar nav a[data-text] {
+    align-items: flex-start;
+  }
   .navbar-user-info { flex-direction: column; align-items: stretch; gap: 0.75rem; }
-  .navbar-username { display: block; font-size: 1rem; }
+  .navbar-username { display: inline-flex; align-items: center; font-size: 1rem; }
   .navbar-login-btn,
   .navbar-logout-btn { width: 100%; min-height: 44px; font-size: 0.95rem; }
 
@@ -1495,6 +1550,22 @@ footer { flex-shrink: 0; }
 .driver-dashboard-eyebrow, .driver-order-label { color: #398052; font-size: .73rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .driver-dashboard-heading h1 { margin: .35rem 0; color: #173e29; font-size: clamp(1.7rem, 3vw, 2.35rem); }
 .driver-dashboard-heading > div > p:last-child, .driver-section-heading p { color: #607267; line-height: 1.5; }
+.driver-availability { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; margin: -1.5rem 0 2rem; padding: 1rem 1.25rem; border: 1px solid #dce9df; border-radius: 14px; background: #fff; }
+.driver-availability-copy .driver-dashboard-eyebrow { margin: 0; }
+.driver-availability-copy h2 { margin: .25rem 0; color: #20372a; font-size: 1.05rem; }
+.driver-availability-copy > p:last-child { margin: 0; color: #607267; font-size: .88rem; }
+.driver-availability-actions { display: flex; align-items: center; gap: .75rem; }
+.driver-availability-switch { display: flex; align-items: center; gap: .55rem; color: #506458; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.driver-availability-switch input { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; }
+.driver-switch-track { position: relative; flex: 0 0 2.6rem; width: 2.6rem; height: 1.45rem; border: 1px solid #aebdb2; border-radius: 999px; background: #e9efea; cursor: pointer; transition: background .18s, border-color .18s; }
+.driver-switch-track::before { position: absolute; top: .15rem; left: .15rem; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #183d2940; content: ""; transition: transform .18s; }
+.driver-availability-switch input:checked + .driver-switch-track { border-color: #278044; background: #278044; }
+.driver-availability-switch input:checked + .driver-switch-track::before { transform: translateX(1.15rem); }
+.driver-availability-switch input:focus-visible + .driver-switch-track { outline: 3px solid #5aa977; outline-offset: 3px; }
+.driver-availability-switch input:disabled + .driver-switch-track { cursor: wait; opacity: .65; }
+.driver-availability-refresh { min-height: 40px; padding: .5rem .75rem; border: 1px solid #cbd9ce; border-radius: 8px; background: #f7faf7; color: #315940; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+.driver-availability-refresh:disabled { opacity: .6; cursor: wait; }
+.driver-availability-error { flex-basis: 100%; margin: 0; color: #9c3932; font-size: .85rem; }
 .driver-active-count { flex: 0 0 auto; padding: .65rem .9rem; border-radius: 999px; background: #e1f1e5; color: #27613a; font-size: .88rem; font-weight: 750; }
 .driver-section-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 1rem; }
 .driver-section-heading h2 { margin-bottom: .25rem; color: #20372a; font-size: 1.4rem; }
@@ -1560,6 +1631,9 @@ footer { flex-shrink: 0; }
   .navbar-driver .driver-portal-badge { padding: 0; border: 0; font-size: inherit; }
   .driver-dashboard { margin-top: 4rem; padding: 1.25rem 1rem 2.5rem; }
   .driver-dashboard-heading { align-items: flex-start; flex-direction: column; gap: .9rem; margin-bottom: 2rem; padding: 1.25rem; border-radius: 15px; }
+  .driver-availability { align-items: flex-start; flex-direction: column; margin: -1rem 0 1.5rem; padding: 1rem; }
+  .driver-availability-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+  .driver-availability-switch { white-space: normal; }
   .driver-order-facts { grid-template-columns: 1fr; gap: .8rem; }
   .driver-route-map { height: 230px; }
 }
@@ -1675,3 +1749,6 @@ footer { flex-shrink: 0; }
   .driver-history-pagination-controls { justify-content: flex-start; }
   .driver-history-pagination-controls form { order: 1; width: 100%; flex-wrap: wrap; }
 }
+
+.asset-icon { width: 1em; height: 1em; object-fit: contain; vertical-align: -0.12em; display: inline-block; }
+.asset-icon-muted { opacity: 0.3; }

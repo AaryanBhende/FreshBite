@@ -237,7 +237,7 @@ function DeliveryHistoryCards({ deliveries }) {
         </div>
         <div className="driver-order-items driver-history-items">
           <h4>Items</h4>
-          {order.items?.length ? <ul>{order.items.map((item, index) => <li key={`${item.title}-${index}`}><span>{item.title}</span><strong>× {item.quantity}</strong>{item.notes && <small>{item.notes}</small>}</li>)}</ul> : <p>Item details unavailable.</p>}
+          {order.items?.length ? <ul>{order.items.map((item, index) => <li key={`${item.title}-${index}`}><span>{item.title}</span><strong>&times; {item.quantity}</strong>{item.notes && <small>{item.notes}</small>}</li>)}</ul> : <p>Item details unavailable.</p>}
           {order.delivery_failure_reason && <p className="driver-history-failure">Failure reason: {order.delivery_failure_reason}</p>}
         </div>
       </article>;
@@ -292,7 +292,7 @@ function DriverDeliveryRoute({ coordinates, address }) {
       </OverlayView>
       <Marker position={{ lat: destination[0], lng: destination[1] }} title={address || 'Delivery destination'} />
     </GoogleMap>
-    <div className="driver-route-summary"><strong>FreshBite Cafe → Delivery address</strong>
+    <div className="driver-route-summary"><strong>{"FreshBite Cafe -> Delivery address"}</strong>
       {route && <span>{(route.distanceMeters / 1000).toFixed(1)} km · {Math.max(1, Math.round(route.durationMillis / 60000))} min driving</span>}
       {error && <span role="status">{error}</span>}
     </div>
@@ -300,7 +300,7 @@ function DriverDeliveryRoute({ coordinates, address }) {
 }
 
 export default function DriverDashboard() {
-  const { token, user, logout } = useContext(AuthContext);
+  const { token, user, handleAuthFailure } = useContext(AuthContext);
   const [orders, setOrders] = useState([]);
   const [readyNotifications, setReadyNotifications] = useState([]);
   const observedKitchenStatuses = useRef(null);
@@ -308,7 +308,13 @@ export default function DriverDashboard() {
   const [failureDetails, setFailureDetails] = useState({});
   const [deliveryOtps, setDeliveryOtps] = useState({});
   const [otpExpiries, setOtpExpiries] = useState({});
+  const [driverOtpInputs, setDriverOtpInputs] = useState({});
   const [message, setMessage] = useState('');
+  const [driverAvailability, setDriverAvailability] = useState(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const availabilityRequestInFlight = useRef(false);
   const [activeView, setActiveView] = useState('deliveries');
   const [analytics, setAnalytics] = useState(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
@@ -323,9 +329,55 @@ export default function DriverDashboard() {
   const [historyStartDate, setHistoryStartDate] = useState('');
   const [historyEndDate, setHistoryEndDate] = useState('');
   const [dateRangeError, setDateRangeError] = useState('');
+  const loadDriverAvailability = useCallback(async () => {
+    if (!token || availabilityRequestInFlight.current) return;
+    availabilityRequestInFlight.current = true;
+    setAvailabilityLoading(true);
+    try {
+      const response = await fetch('/api/orders/driver/availability', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (handleAuthFailure(response)) return;
+      const data = await readJsonResponse(response);
+      if (!response.ok) throw new Error(data.error || 'Could not load availability.');
+      if (typeof data.available !== 'boolean') throw new Error('Availability response was invalid.');
+      setDriverAvailability(data.available);
+      setAvailabilityError('');
+    } catch (error) {
+      setAvailabilityError(error.message || 'Could not load availability.');
+    } finally {
+      availabilityRequestInFlight.current = false;
+      setAvailabilityLoading(false);
+    }
+  }, [token]);
+  const saveDriverAvailability = async (event) => {
+    const available = event.currentTarget.checked;
+    if (!token || availabilityRequestInFlight.current) return;
+    availabilityRequestInFlight.current = true;
+    setAvailabilitySaving(true);
+    setAvailabilityError('');
+    try {
+      const response = await fetch('/api/orders/driver/availability', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ available }),
+      });
+      if (handleAuthFailure(response)) return;
+      const data = await readJsonResponse(response);
+      if (!response.ok) throw new Error(data.error || 'Could not update availability.');
+      if (typeof data.available !== 'boolean') throw new Error('Availability response was invalid.');
+      setDriverAvailability(data.available);
+    } catch (error) {
+      setAvailabilityError(error.message || 'Could not update availability.');
+    } finally {
+      availabilityRequestInFlight.current = false;
+      setAvailabilitySaving(false);
+    }
+  };
   const load = async () => {
     try {
       const response = await fetch('/api/orders/driver/assigned', { headers: { Authorization: `Bearer ${token}` } });
+      if (handleAuthFailure(response)) return;
       const data = await readJsonResponse(response);
       if (response.ok) {
         const nextOrders = Array.isArray(data) ? data : [];
@@ -362,6 +414,7 @@ export default function DriverDashboard() {
       if (historyStartDate) params.set('start_date', historyStartDate);
       if (historyEndDate) params.set('end_date', historyEndDate);
       const response = await fetch(`/api/orders/driver/history?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (handleAuthFailure(response)) return;
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(data.error || 'Could not load delivery history.');
       if (requestVersion !== historyRequestVersion.current) return;
@@ -388,6 +441,11 @@ export default function DriverDashboard() {
     return () => clearInterval(timer);
   }, [token]);
   useEffect(() => {
+    loadDriverAvailability();
+    window.addEventListener('focus', loadDriverAvailability);
+    return () => window.removeEventListener('focus', loadDriverAvailability);
+  }, [loadDriverAvailability]);
+  useEffect(() => {
     if (!token || activeView !== 'deliveries') return undefined;
     if (dateRangeError) {
       historyRequestVersion.current += 1;
@@ -409,6 +467,7 @@ export default function DriverDashboard() {
     setAnalyticsLoading(true); setAnalyticsError('');
     fetch('/api/orders/driver/analytics', { headers: { Authorization: `Bearer ${token}` } })
       .then(async response => {
+        if (handleAuthFailure(response)) return;
         const data = await readJsonResponse(response);
         if (!response.ok) throw new Error(data.error || 'Could not load earnings analytics.');
         if (!cancelled) setAnalytics(data);
@@ -424,6 +483,7 @@ export default function DriverDashboard() {
         method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status, reason: reasons[orderId] || '', details: failureDetails[orderId] || '' }),
       });
+      if (handleAuthFailure(response)) return;
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(data.error || 'Could not update delivery.');
       setMessage(data.message);
@@ -438,14 +498,37 @@ export default function DriverDashboard() {
       const response = await fetch(`/api/orders/driver/${encodeURIComponent(orderId)}/delivery-otp`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}` },
       });
+      if (handleAuthFailure(response)) return;
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(data.error || 'Could not generate the delivery code.');
-      setDeliveryOtps(current => ({ ...current, [orderId]: data.otp }));
       setOtpExpiries(current => ({ ...current, [orderId]: data.expires_at }));
-      setMessage(data.message);
+      setMessage(data.message || 'A 4-digit OTP was emailed to the customer.');
       await load();
       await loadHistory();
     } catch (error) { setMessage(error.message); }
+  };
+  const verifyDeliveryOtpAsDriver = async (orderId) => {
+    const otp = String(driverOtpInputs[orderId] || '');
+    if (!/^\d{4}$/.test(otp)) {
+      setMessage('Enter the four-digit OTP provided by the customer.');
+      return;
+    }
+    try {
+      const response = await fetch(`/api/orders/driver/${encodeURIComponent(orderId)}/verify-delivery-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ otp }),
+      });
+      if (handleAuthFailure(response)) return;
+      const data = await readJsonResponse(response);
+      if (!response.ok) throw new Error(data.error || 'Could not verify the delivery OTP.');
+      setMessage(data.message || 'Delivery confirmed.');
+      setDriverOtpInputs((current) => ({ ...current, [orderId]: '' }));
+      await load();
+      await loadHistory();
+    } catch (error) {
+      setMessage(error.message || 'Could not verify the delivery OTP.');
+    }
   };
   const chartRows = useMemo(() => buildChartRows(analytics, chartRange), [analytics, chartRange]);
   return <main className="driver-dashboard">
@@ -453,6 +536,47 @@ export default function DriverDashboard() {
       <div><p className="driver-dashboard-eyebrow">FreshBite delivery team</p><h1>Welcome, {user?.name}</h1>
         <p>Manage your assigned deliveries and keep customers updated.</p></div>
       <span className="driver-active-count">{orders.length} active {orders.length === 1 ? 'delivery' : 'deliveries'}</span>
+    </section>
+    <section className="driver-availability" aria-labelledby="driver-availability-title">
+      <div className="driver-availability-copy">
+        <p className="driver-dashboard-eyebrow">Delivery availability</p>
+        <h2 id="driver-availability-title">
+          {driverAvailability === null
+            ? availabilityLoading ? 'Checking availability…' : 'Availability unavailable'
+            : driverAvailability ? 'Available / Online' : 'Unavailable / Offline'}
+        </h2>
+        <p>{driverAvailability === null
+          ? 'Refresh to check whether you can receive new delivery assignments.'
+          : driverAvailability
+            ? 'You can receive new delivery assignments.'
+            : 'You will not receive new assignments while unavailable.'}</p>
+      </div>
+      <div className="driver-availability-actions">
+        <label className="driver-availability-switch">
+          <span>Unavailable</span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Available for new delivery assignments"
+            checked={driverAvailability === true}
+            onChange={saveDriverAvailability}
+            disabled={availabilityLoading || availabilitySaving || driverAvailability === null}
+          />
+          <span className="driver-switch-track" aria-hidden="true" />
+          <span>Available / Online</span>
+        </label>
+        <button
+          type="button"
+          className="driver-availability-refresh"
+          onClick={loadDriverAvailability}
+          disabled={availabilityLoading || availabilitySaving}
+        >
+          {availabilityLoading ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
+      {availabilityError && <p className="driver-availability-error" role="alert">
+        {availabilityError}
+      </p>}
     </section>
     <nav className="driver-dashboard-tabs" aria-label="Driver dashboard sections">
       <button className={activeView === 'deliveries' ? 'active' : ''} onClick={() => setActiveView('deliveries')}>Deliveries</button>
@@ -498,18 +622,35 @@ export default function DriverDashboard() {
         <div><span>Customer</span><strong>{order.customer_name || 'Guest'}</strong></div>
         <div><span>Delivery address</span><strong>{order.address || 'Address unavailable'}</strong></div>
         <div className={`driver-kitchen-status driver-kitchen-status--${order.kitchen_status || 'pending'}`}><span>Kitchen status</span><strong>{order.kitchen_status === 'ready' ? 'Kitchen Ready' : order.kitchen_status === 'preparing' ? 'In preparation' : 'In kitchen queue'}</strong></div>
+        {order.payment_method === 'cod' && <div><span>Cash on Delivery</span><strong>₹{Number(order.cod_collected_amount ?? (
+          (order.items || []).reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0)
+          + Number(order.delivery_fee || 0)
+          + Number(order.tip_amount || 0)
+        )).toFixed(2)} payable</strong></div>}
       </div>
       <section className="driver-route-section" aria-label={`Delivery route for order ${order.order_id}`}>
         <h4>Delivery route</h4>
         <DriverDeliveryRoute coordinates={order.coordinates} address={order.address} />
       </section>
-      <div className="driver-order-items"><h4>Order items</h4><ul>{order.items.map((item, index) => <li key={`${item.title}-${index}`}><span>{item.title}</span><strong>× {item.quantity}</strong>{item.notes && <small>{item.notes}</small>}</li>)}</ul></div>
+      <div className="driver-order-items"><h4>Order items</h4><ul>{order.items.map((item, index) => <li key={`${item.title}-${index}`}><span>{item.title}</span><strong>&times; {item.quantity}</strong>{item.notes && <small>{item.notes}</small>}</li>)}</ul></div>
       {order.delivery_status === 'assigned' ? <div className="driver-order-actions"><p>Accept this delivery assignment.</p><button onClick={() => update(order.order_id, 'accepted')}>Accept delivery</button></div> : order.delivery_status === 'accepted' ? <p className="driver-tracking-note">Delivery accepted · waiting for admin pickup confirmation.</p> : <>
         <p className="driver-tracking-note"><span aria-hidden="true">●</span> Pickup confirmed · customer tracking is active</p>
         <div className="driver-order-actions">{order.delivery_status === 'picked_up' ? <button onClick={() => generateDeliveryOtp(order.order_id)}>Mark as Delivered</button> : <div className="driver-delivery-otp">
-          <p>Share this four-digit code with the customer to confirm delivery.</p>
-          {deliveryOtps[order.order_id] ? <strong className="driver-delivery-otp-code" aria-label="Delivery verification code">{deliveryOtps[order.order_id]}</strong> : <p>The code is not available in this session. Generate a new one to continue.</p>}
+          <p>OTP sent to the customer's email. Enter the four-digit code given by the customer.</p>
           {(otpExpiries[order.order_id] || order.delivery_otp_expires_at) && <small>Expires at {new Date(otpExpiries[order.order_id] || order.delivery_otp_expires_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}.</small>}
+          <input
+            aria-label={`Delivery OTP for ${order.order_id}`}
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            pattern="[0-9]{4}"
+            maxLength={4}
+            value={driverOtpInputs[order.order_id] || ''}
+            onChange={(event) => setDriverOtpInputs((current) => ({
+              ...current,
+              [order.order_id]: event.target.value.replace(/\D/g, '').slice(0, 4),
+            }))}
+          />
+          <button type="button" onClick={() => verifyDeliveryOtpAsDriver(order.order_id)} disabled={String(driverOtpInputs[order.order_id] || '').length !== 4}>Verify OTP</button>
           <button type="button" className="driver-otp-regenerate" onClick={() => generateDeliveryOtp(order.order_id)}>Regenerate OTP</button>
         </div>}
           <div className="driver-failure-action"><label htmlFor={`reason-${order.order_id}`}>If delivery fails, select a reason</label>

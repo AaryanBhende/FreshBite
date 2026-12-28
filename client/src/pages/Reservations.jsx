@@ -3,11 +3,12 @@ import { AuthContext } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 import ReservationFloorMap from '../components/ReservationFloorMap';
 import AuthModal from './AuthModal';
-import { formatReservationRange, formatReservationSlot, getLocalReservationDate, getReservationRange, isReservationSlotInPast } from '../utils/reservationSlots';
+import { evaluateMultiTableMinimums, formatReservationRange, formatShiftDescription, getLocalReservationDate, getRecommendedTables, isReservationShiftInPast, RESERVATION_SHIFT_LIST } from '../utils/reservationSlots';
+import { readJsonResponse } from '../utils/readJsonResponse';
 import '../assets/style/reservations.css';
 
 export default function Reservations() {
-  const { user, token } = useContext(AuthContext);
+  const { user, token, handleAuthFailure } = useContext(AuthContext);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   useEffect(() => {
@@ -26,8 +27,7 @@ export default function Reservations() {
     guest_name: user?.name || '',
     guest_email: user?.email || '',
     reservation_date: todayStr,
-    time_slot: '',
-    duration_hours: 1,
+    shift: '',
     party_size: '',
     special_requests: '',
   });
@@ -52,15 +52,28 @@ export default function Reservations() {
   const [tableAvailability, setTableAvailability] = useState([]);
   const [selectedTables, setSelectedTables] = useState([]);
   const maxGuests = selectedTables.reduce((total, table) => total + Number(table.capacity || 0), 0);
+  const minimumEvaluation = evaluateMultiTableMinimums(selectedTables, Number(formData.party_size));
+  const minimumGuests = minimumEvaluation.min_guests_required;
+  const belowMinimum = selectedTables.length > 0 && Number(formData.party_size) <= maxGuests && !minimumEvaluation.valid;
+  const recommendedTables = getRecommendedTables(tableAvailability, Number(formData.party_size));
   const [loadingTables, setLoadingTables] = useState(false);
-  const futureSlots = availability.filter((slot) => !isReservationSlotInPast(formData.reservation_date, slot.time_slot, currentTime));
+  // Merge the fixed shift definitions with the server-reported availability counts.
+  const shiftOptions = RESERVATION_SHIFT_LIST.map((shiftDef) => {
+    const info = availability.find((item) => item.code === shiftDef.code) || {};
+    return {
+      ...shiftDef,
+      available: Number(info.available_tables ?? 0),
+      total_tables: Number(info.total_tables ?? 0),
+      isPast: isReservationShiftInPast(formData.reservation_date, shiftDef, currentTime),
+    };
+  });
 
   useEffect(() => {
-    if (isReservationSlotInPast(formData.reservation_date, formData.time_slot, currentTime)) {
-      setFormData((current) => ({ ...current, time_slot: '' }));
+    if (formData.shift && isReservationShiftInPast(formData.reservation_date, formData.shift, currentTime)) {
+      setFormData((current) => ({ ...current, shift: '' }));
       setSelectedTables([]);
     }
-  }, [formData.reservation_date, formData.time_slot, currentTime]);
+  }, [formData.reservation_date, formData.shift, currentTime]);
 
   // Fetch slot availability whenever reservation_date changes
   useEffect(() => {
@@ -70,13 +83,13 @@ export default function Reservations() {
   useEffect(() => {
     setSelectedTables([]);
     setTableAvailability([]);
-    if (!formData.reservation_date || !formData.time_slot) return;
+    if (!formData.reservation_date || !formData.shift) return;
     let cancelled = false;
     setLoadingTables(true);
     let firstLoad = true;
     const refreshTables = async () => {
       try {
-        const params = new URLSearchParams({ date: formData.reservation_date, time_slot: formData.time_slot, duration_hours: String(formData.duration_hours) });
+        const params = new URLSearchParams({ date: formData.reservation_date, shift: formData.shift });
         const res = await fetch(`/api/tables/availability?${params}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Unable to load table availability.');
@@ -100,7 +113,7 @@ export default function Reservations() {
     refreshTables();
     const refreshTimer = setInterval(refreshTables, 15000);
     return () => { cancelled = true; clearInterval(refreshTimer); };
-  }, [formData.reservation_date, formData.time_slot, formData.duration_hours]);
+  }, [formData.reservation_date, formData.shift]);
 
   const fetchAvailability = async (date) => {
     if (!date) return;
@@ -109,10 +122,10 @@ export default function Reservations() {
       const res = await fetch(`/api/reservations/availability?date=${date}`);
       if (res.ok) {
         const data = await res.json();
-        setAvailability(data.slots || []);
+        setAvailability(data.shifts || []);
       }
     } catch (err) {
-      console.error('Failed to load slot availability:', err);
+      console.error('Failed to load shift availability:', err);
     } finally {
       setLoadingSlots(false);
     }
@@ -121,14 +134,15 @@ export default function Reservations() {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    // If date changed, reset time_slot selection
+    // If date changed, reset shift selection
     if (name === 'reservation_date') {
-      setFormData((prev) => ({ ...prev, time_slot: '' }));
+      setFormData((prev) => ({ ...prev, shift: '' }));
     }
   };
 
-  const handleSlotSelect = (slot) => {
-    setFormData((prev) => ({ ...prev, time_slot: slot.time_slot, duration_hours: 1 }));
+  const handleShiftSelect = (shiftCode) => {
+    setFormData((prev) => ({ ...prev, shift: shiftCode, party_size: '' }));
+    setSelectedTables([]);
     setFeedback({ msg: '', type: '' });
   };
 
@@ -142,16 +156,16 @@ export default function Reservations() {
       return;
     }
 
-    if (!formData.time_slot) {
-      setFeedback({ msg: 'Please select an available one-hour time slot.', type: 'error' });
+    if (!formData.shift) {
+      setFeedback({ msg: 'Please choose a lunch or dinner shift.', type: 'error' });
       return;
     }
     if (!selectedTables.length) {
       setFeedback({ msg: 'Please choose an available table from the floor map.', type: 'error' });
       return;
     }
-    if (!formData.party_size || Number(formData.party_size) < 1 || Number(formData.party_size) > maxGuests) {
-      setFeedback({ msg: `Choose between 1 and ${maxGuests} guests for these tables.`, type: 'error' });
+    if (!formData.party_size || !minimumEvaluation.valid || Number(formData.party_size) > maxGuests) {
+      setFeedback({ msg: `Guests cannot be allocated to meet every selected table's minimum. Choose a recommended table or adjust your guests.`, type: 'error' });
       return;
     }
 
@@ -168,28 +182,29 @@ export default function Reservations() {
         body: JSON.stringify({ ...formData, table_ids: selectedTables.map((table) => Number(table.id)) }),
       });
 
-      const data = await res.json();
+      if (handleAuthFailure(res)) return;
+      const data = await readJsonResponse(res);
       if (!res.ok) {
         setFeedback({ msg: data.error || 'Failed to complete reservation.', type: 'error' });
         fetchAvailability(formData.reservation_date);
-        const query = new URLSearchParams({ date: formData.reservation_date, time_slot: formData.time_slot, duration_hours: String(formData.duration_hours) });
+        const query = new URLSearchParams({ date: formData.reservation_date, shift: formData.shift });
         fetch(`/api/tables/availability?${query}`)
           .then(async (tableRes) => {
-            const tableData = await tableRes.json();
+            const tableData = await readJsonResponse(tableRes);
             if (tableRes.ok) setTableAvailability(tableData.tables || []);
           })
           .catch(() => {});
-        setSelectedTables([]);
+        if (data.code !== 'BELOW_MIN_SEATS') setSelectedTables([]);
       } else {
         setConfirmedBooking({
           ...data.reservation,
           tables: selectedTables.map(({ id, table_number, zone, capacity }) => ({ table_id: id, table_number, zone, capacity })),
         });
         setFeedback({
-          msg: `Table reserved successfully! Confirmation ID: ${data.reservation.id}`,
+          msg: `Table reserved successfully for ${formData.reservation_date} · ${formatShiftDescription(data.reservation) || formatShiftDescription(formData.shift) || 'selected shift'}.`,
           type: 'success',
         });
-        // Refresh slots
+        // Refresh shift availability
         fetchAvailability(formData.reservation_date);
       }
     } catch (err) {
@@ -219,10 +234,7 @@ export default function Reservations() {
 
             <div className="reservation-confirmation-details">
               <p>
-                <strong>Confirmation ID:</strong> <code>{confirmedBooking.id}</code>
-              </p>
-              <p>
-                <strong>Date &amp; Time:</strong> {confirmedBooking.reservation_date} · {formatReservationRange(confirmedBooking.start_time || confirmedBooking.time_slot, confirmedBooking.end_time || getReservationRange(confirmedBooking.time_slot, confirmedBooking.duration_hours || 1).end)}
+                <strong>Date &amp; Shift:</strong> {confirmedBooking.reservation_date} · {formatShiftDescription(confirmedBooking) || (confirmedBooking.shift ? formatReservationRange(confirmedBooking.start_time, confirmedBooking.end_time) : 'Shift unavailable')}
               </p>
               <p>
                 <strong>Party Size:</strong> {confirmedBooking.party_size} Guests
@@ -245,7 +257,7 @@ export default function Reservations() {
                 className="res-book-another-btn"
                 onClick={() => {
                   setConfirmedBooking(null);
-                  setFormData((prev) => ({ ...prev, time_slot: '', duration_hours: 1, party_size: '', special_requests: '' }));
+                  setFormData((prev) => ({ ...prev, shift: '', party_size: '', special_requests: '' }));
                   setSelectedTables([]);
                 }}
               >
@@ -316,11 +328,11 @@ export default function Reservations() {
                 </div>
               </div>
 
-              {/* ── Real-Time Availability Slot Picker ── */}
+              {/* -- Two-Shift Availability Selector -- */}
               <div className="slots-section">
                 <div className="slots-header">
                   <h3>
-                    Select an Hour for {formData.reservation_date}
+                    Choose a shift for {formData.reservation_date}
                   </h3>
                   <div className="slots-legend">
                     <span className="legend-item">
@@ -336,49 +348,54 @@ export default function Reservations() {
                 </div>
 
                 {loadingSlots ? (
-                  <p className="reservation-slots-loading">Checking live slot availability…</p>
+                  <p className="reservation-slots-loading">Checking live shift availability…</p>
                 ) : (
-                  <div className="slots-grid">
-                    {futureSlots.length ? futureSlots.map((slot) => {
-                      const isSelected = formData.time_slot === slot.time_slot;
-                      const isLow = slot.available > 0 && slot.available <= 3;
-                      const isFull = slot.available === 0;
+                  <div className="slots-grid slots-grid--shifts">
+                    {shiftOptions.map((shift) => {
+                      const isSelected = formData.shift === shift.code;
+                      const isLow = shift.available > 0 && shift.available <= 3;
+                      const isFull = shift.available === 0 || shift.isPast;
 
                       return (
                         <button
-                          key={slot.time_slot}
+                          key={shift.code}
                           type="button"
-                          className={`slot-btn ${isSelected ? 'selected' : ''} ${
+                          className={`slot-btn slot-btn--shift ${isSelected ? 'selected' : ''} ${
                             isFull ? 'slot-full' : ''
                           }`}
                           disabled={isFull}
-                          onClick={() => handleSlotSelect(slot)}
-                          title={`${formatReservationSlot(slot.time_slot)}: ${slot.available} tables left of ${slot.total_tables}`}
+                          onClick={() => handleShiftSelect(shift.code)}
+                          title={`${shift.name} (${shift.label}): ${shift.available} tables left of ${shift.total_tables}`}
                         >
-                          <span className="slot-time">{formatReservationSlot(slot.time_slot)}</span>
+                          <span className="slot-shift-name">{shift.name}</span>
+                          <span className="slot-time">{shift.label}</span>
                           <span className={`slot-seats ${isLow ? 'low-seats' : ''}`}>
-                            {slot.available === 0
-                              ? 'Full'
-                              : `${slot.available} table${slot.available === 1 ? '' : 's'}`}
+                            {shift.isPast
+                              ? 'Passed'
+                              : shift.available === 0
+                                ? 'Full'
+                                : `${shift.available} table${shift.available === 1 ? '' : 's'}`}
                           </span>
                         </button>
                       );
-                    }) : <p>No future time slots are available for this date.</p>}
+                    })}
                   </div>
                 )}
               </div>
 
-              {formData.time_slot && (
+              {formData.shift && (
                 <section className="slots-section" aria-live="polite">
                   <div className="slots-header">
-                    <h3>Choose your table · {formatReservationRange(formData.time_slot, getReservationRange(formData.time_slot, formData.duration_hours).end)}</h3>
+                    <h3>Choose your table · {formatShiftDescription(formData.shift)}</h3>
                     {selectedTables.length > 0 && <span>Combined capacity: {maxGuests} seats</span>}
                   </div>
-                  <div className="res-form-group"><label htmlFor="res-duration">Duration (hours)</label><select id="res-duration" value={formData.duration_hours} onChange={(event) => setFormData((prev) => ({ ...prev, duration_hours: Number(event.target.value) }))}>{[1, 2, 3, 4].filter((hours) => Number(formData.time_slot.slice(0, 2)) + hours <= 22).map((hours) => <option key={hours} value={hours}>{hours}</option>)}</select></div>
                   {loadingTables ? <p className="reservation-slots-loading">Loading table availability…</p> : (
                     <ReservationFloorMap
                       tables={tableAvailability}
+                      shift={formData.shift}
                       selectedIds={selectedTables.map((table) => Number(table.id))}
+                      recommendedIds={belowMinimum ? recommendedTables.map((table) => Number(table.id)) : []}
+                      belowMinimumIds={belowMinimum ? minimumEvaluation.below_minimum_table_ids.map(Number) : []}
                       onSelect={(table) => {
                         setSelectedTables((current) => {
                           const next = current.some((item) => Number(item.id) === Number(table.id))
@@ -390,18 +407,27 @@ export default function Reservations() {
                       }}
                     />
                   )}
+                  {/* {belowMinimum && <div className="reservation-minimum-banner" role="alert">
+                    <p>Guests cannot be allocated to meet every selected table’s minimum. Choose a recommended free table, or adjust guests, shift, or date.</p>
+                    {minimumEvaluation.table_minimum_shortfalls.map((detail) => {
+                      const table = selectedTables.find((item) => Number(item.id) === Number(detail.table_id));
+                      return <p key={detail.table_id}>{table ? `${table.zone} ${table.table_number}` : `Table ${detail.table_id}`}: {detail.assigned_guests} guests assigned; needs {detail.min_guests_required} (short by {detail.shortfall}).</p>;
+                    })}
+                    {recommendedTables.map((table) => <button type="button" key={table.id} onClick={() => setSelectedTables([table])}>Use {table.zone} {table.table_number} · {table.capacity} seats</button>)}
+                    {!recommendedTables.length && <span>No suitable free tables are available for this party size.</span>}
+                  </div>} */}
                   {selectedTables.length > 0 && (
                     <div className="res-form-group selected-table-guests">
                       <label htmlFor="selected-table-party">Guests · {selectedTables.map((table) => `${table.zone} ${table.table_number}`).join(', ')} (combined maximum {maxGuests} seats)</label>
                       <input
                         id="selected-table-party"
                         type="number"
-                        min="1"
-                        max={maxGuests}
+                        // min={minimumGuests}
+                        // max={maxGuests}
                         required
                         value={formData.party_size}
-                        onChange={(event) => setFormData((prev) => ({ ...prev, party_size: event.target.value === '' ? '' : Math.min(Number(event.target.value), maxGuests) }))}
-                        onBlur={() => setFormData((prev) => ({ ...prev, party_size: Math.min(Number(prev.party_size) || 1, maxGuests) }))}
+                        onChange={(event) => setFormData((prev) => ({ ...prev, party_size: event.target.value === '' ? '' : Math.max(1, Math.min(Number(event.target.value), maxGuests)) }))}
+                        onBlur={() => setFormData((prev) => ({ ...prev, party_size: Math.max(1, Math.min(Number(prev.party_size) || 1, maxGuests)) }))}
                       />
                     </div>
                   )}
@@ -415,13 +441,13 @@ export default function Reservations() {
               <button
                 type="submit"
                 className="res-submit-btn"
-                disabled={submitting || !formData.time_slot || !selectedTables.length || loadingTables || !formData.party_size || formData.party_size < 1 || formData.party_size > maxGuests}
+                disabled={submitting || !formData.shift || !selectedTables.length || loadingTables || !formData.party_size || !minimumEvaluation.valid || formData.party_size > maxGuests}
               >
                 {submitting
                   ? 'Confirming Table…'
                   : `Reserve Table for ${formData.party_size} Guest${
                       formData.party_size > 1 ? 's' : ''
-                    } at ${formData.time_slot ? formatReservationRange(formData.time_slot, getReservationRange(formData.time_slot, formData.duration_hours).end) : '...'}`}
+                    } at ${formData.shift ? formatShiftDescription(formData.shift) : '...'}`}
               </button>
             </form>
           </div>

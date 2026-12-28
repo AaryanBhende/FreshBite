@@ -3,7 +3,7 @@
    and Order Tracker pages
    ========================================================= */
 
-/* ── Page shell ─────────────────────────────────────────── */
+/* -- Page shell ------------------------------------------- */
 .profile-page {
   min-height: 100vh;
   background: var(--color-bg, #f8f5f0);
@@ -59,7 +59,7 @@
 }
 
 
-/* ── Cards ───────────────────────────────────────────────── */
+/* -- Cards ------------------------------------------------- */
 .profile-card {
   background: #fff;
   border-radius: 16px;
@@ -135,7 +135,7 @@
   color: #fff;
 }
 
-/* ── Form rows ───────────────────────────────────────────── */
+/* -- Form rows --------------------------------------------- */
 .profile-form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -205,7 +205,7 @@
 .profile-feedback.success { background: #e8f5e9; color: #2e7d32; }
 .profile-feedback.error   { background: #ffeaea; color: #c62828; }
 
-/* ── Account meta (joined date, role) ───────────────────── */
+/* -- Account meta (joined date, role) --------------------- */
 .profile-meta-list {
   list-style: none;
   padding: 0;
@@ -223,7 +223,7 @@
   margin-right: 0.4rem;
 }
 
-/* ── Order History ───────────────────────────────────────── */
+/* -- Order History ----------------------------------------- */
 .order-history-empty {
   text-align: center;
   color: #888;
@@ -385,7 +385,7 @@
   color: #1a1a1a;
 }
 
-/* ── Reorder toast ───────────────────────────────────────── */
+/* -- Reorder toast ----------------------------------------- */
 .reorder-toast {
   position: fixed;
   bottom: 1.5rem;
@@ -408,7 +408,7 @@
   transform: translateX(-50%) translateY(0);
 }
 
-/* ── Order Tracker stepper ───────────────────────────────── */
+/* -- Order Tracker stepper --------------------------------- */
 .tracker-page {
   min-height: 100vh;
   background: var(--color-bg, #f8f5f0);
@@ -573,7 +573,170 @@
 }
 .tracker-item-status { min-width: 5.5rem; color: #2e7d32; font-size: .78rem; font-weight: 700; }
 
+.delivery-rating-confirmation {
+  margin: 1rem 0 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: #e8f5e9;
+  color: #1b5e20;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.delivery-rating-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 74, 52, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1200;
+}
+.delivery-rating-modal {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 1.5rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+}
+.delivery-rating-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.9rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: #5c6260;
+  cursor: pointer;
+}
+.delivery-rating-modal h3 {
+  margin: 0 0 0.35rem;
+  color: #0c4a34;
+}
+.delivery-rating-subtitle {
+  margin: 0 0 1rem;
+  color: #5c6260;
+  font-size: 0.92rem;
+}
+.delivery-rating-form {
+  display: grid;
+  gap: 0.85rem;
+}
+.delivery-rating-stars {
+  display: flex;
+  gap: 0.4rem;
+}
+.delivery-rating-star {
+  border: 0;
+  background: transparent;
+  font-size: 2rem;
+  line-height: 1;
+  color: #cbd5d0;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+.delivery-rating-star.active,
+.delivery-rating-star:hover {
+  color: #f59e0b;
+  transform: scale(1.08);
+}
+.delivery-rating-label {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #2c3e35;
+}
+.delivery-rating-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #cfd8d3;
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+.delivery-rating-tip-section {
+  display: grid;
+  gap: 0.5rem;
+}
+.delivery-rating-tip-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.delivery-rating-tip-btn {
+  display: grid;
+  gap: 0.15rem;
+  justify-items: center;
+  padding: 0.55rem 0.35rem;
+  border: 1px solid #cfd8d3;
+  border-radius: 8px;
+  background: #f8faf9;
+  color: #0c4a34;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.delivery-rating-tip-btn small {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: #5c6260;
+}
+.delivery-rating-tip-btn.selected {
+  border-color: #2e7d32;
+  background: #e8f5e9;
+  color: #1b5e20;
+}
+.delivery-rating-tip-note {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: #f4f7f5;
+  color: #3d4d44;
+  font-size: 0.88rem;
+}
+.delivery-rating-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 0.86rem;
+}
+.delivery-rating-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-top: 0.25rem;
+}
+.delivery-rating-skip {
+  padding: 0.6rem 1rem;
+  border: 1px solid #cfd8d3;
+  border-radius: 8px;
+  background: #fff;
+  color: #3d4d44;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.delivery-rating-submit {
+  padding: 0.6rem 1.25rem;
+  border: 0;
+  border-radius: 8px;
+  background: #0c4a34;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.delivery-rating-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .tracker-back-btn {
+
   display: inline-block;
   margin-top: 1.5rem;
   padding: 0.6rem 1.4rem;
@@ -653,7 +816,7 @@
   .tracker-map { height: 260px; }
 }
 
-/* ── Tabs inside Profile page ────────────────────────────── */
+/* -- Tabs inside Profile page ------------------------------ */
 .profile-tabs {
   display: flex;
   gap: 0.5rem;
@@ -679,7 +842,7 @@
   border-bottom-color: var(--color-primary, #2e7d32);
 }
 
-/* ── Customer history month/year filters ─────────────────── */
+/* -- Customer history month/year filters ------------------- */
 .profile-history-filters {
   display: flex;
   align-items: end;
@@ -722,7 +885,7 @@
   .profile-filter-clear { flex: 1 0 100%; }
 }
 
-/* ── Skeleton loader ─────────────────────────────────────── */
+/* -- Skeleton loader --------------------------------------- */
 .skeleton {
   background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
   background-size: 200% 100%;
@@ -734,7 +897,7 @@
   100% { background-position: -200% 0; }
 }
 
-/* ── Auth gate banner ────────────────────────────────────── */
+/* -- Auth gate banner -------------------------------------- */
 .profile-auth-gate {
   text-align: center;
   padding: 4rem 1rem;

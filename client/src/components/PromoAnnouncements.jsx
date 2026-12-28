@@ -50,7 +50,7 @@ export default function PromoAnnouncements({ location }) {
             <button type="button" className="promo-announcement-code" onClick={() => copyCode(item.id, item.code)} aria-label={`Copy promotion code ${item.code}`}>
               <span>{item.code}</span><small>{copiedId === item.id ? 'Copied' : 'Copy code'}</small>
             </button>
-            <button type="button" className="promo-announcement-dismiss" onClick={() => setDismissed((items) => [...items, item.id])} aria-label="Dismiss promotion">×</button>
+            <button type="button" className="promo-announcement-dismiss" onClick={() => setDismissed((items) => [...items, item.id])} aria-label="Dismiss promotion">&times;</button>
           </aside>
         );
       })}

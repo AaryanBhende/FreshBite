@@ -42,6 +42,8 @@ export default async function ensureSchema() {
     const asReplace = (sql) => sql.replace(/^INSERT INTO /gm, 'REPLACE INTO ');
     await runOnce('datamigration.sql', asReplace);
     await runOnce('reservation_tables.sql', asReplace);
+    // Idempotent Delivery OTP tracking column for existing databases.
+    await runOnce('20261216_delivery_otp_sent_tracking.sql');
   } catch (err) {
     console.error('Schema init failed:', describe(err));
   }

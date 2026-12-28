@@ -42,6 +42,20 @@ export const verifyKitchen = (req, res, next) => {
   });
 };
 
+export const verifyOperator = (req, res, next) => {
+  verifyToken(req, res, () => {
+    if (req.user && req.user.role === 'operator') return next();
+    return res.status(403).json({ error: 'Access denied. Operator privileges required.' });
+  });
+};
+
+export const verifyWaiter = (req, res, next) => {
+  verifyToken(req, res, () => {
+    if (req.user && req.user.role === 'waiter') return next();
+    return res.status(403).json({ error: 'Access denied. Waiter privileges required.' });
+  });
+};
+
 export const optionalAuth = (req, res, next) => {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {

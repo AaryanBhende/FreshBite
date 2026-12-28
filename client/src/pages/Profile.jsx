@@ -1,12 +1,13 @@
+import AssetIcon from '../components/AssetIcon.jsx';
 import { useState, useEffect, useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { formatReservationRange, getReservationRange } from '../utils/reservationSlots';
+import { formatReservationRange, formatShiftDescription } from '../utils/reservationSlots';
 import { daySequenceLabels, timestampFor, validCalendarDay } from '../utils/dailySequenceLabels';
 import '../assets/style/profile.css';
 
 
-// ─── Helpers ────────────────────────────────────────────────
+// --- Helpers ------------------------------------------------
 function typeBadgeClass(type) {
   if (!type) return 'badge-dine';
   const t = type.toLowerCase();
@@ -83,22 +84,20 @@ function slotMinutes(value) {
   return match ? Number(match[1]) * 60 + Number(match[2]) : Number.MAX_SAFE_INTEGER;
 }
 
-function reservationTimeLabel(reservation) {
+function reservationShiftText(reservation) {
+  const shiftDescription = formatShiftDescription(reservation);
+  if (shiftDescription) return shiftDescription;
+  // Legacy fallback for rows that predate shift_code but still carry explicit times.
   const start = String(reservation.start_time || reservation.time_slot || '').slice(0, 5);
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) return 'Time unavailable';
-  const explicitEnd = String(reservation.end_time || '').slice(0, 5);
-  const duration = Number(reservation.duration_hours || 1);
-  const end = /^([01]\d|2[0-3]):[0-5]\d$/.test(explicitEnd)
-    ? explicitEnd
-    : Number.isInteger(duration) && duration > 0 && duration <= 24
-      ? getReservationRange(start, duration).end
-      : '';
-  if (!end || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) return 'Time unavailable';
-  return formatReservationRange(start, end);
+  const end = String(reservation.end_time || '').slice(0, 5);
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(start) && /^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
+    return formatReservationRange(start, end);
+  }
+  return 'Shift unavailable';
 }
 
-// ─── Order History tab ───────────────────────────────────────
-function OrderHistory({ token, onReorder }) {
+// --- Order History tab ---------------------------------------
+function OrderHistory({ token, onReorder, onAuthFailure }) {
   const [orders, setOrders]     = useState([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState('');
@@ -115,6 +114,7 @@ function OrderHistory({ token, onReorder }) {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
+        if (onAuthFailure(res)) return;
         const d = await res.json();
         setError(d.error || 'Failed to fetch orders.');
         return;
@@ -157,7 +157,7 @@ function OrderHistory({ token, onReorder }) {
         <div className="order-history-empty">
           <p>You haven't placed any orders yet.</p>
           <Link to="/menu" style={{ color: 'var(--color-primary, #2e7d32)', fontWeight: 600 }}>
-            Browse the Menu →
+            Browse the Menu 
           </Link>
         </div>
       </div>
@@ -212,7 +212,7 @@ function OrderHistory({ token, onReorder }) {
                   className="btn-track"
                   title="Track this order"
                 >
-                  📍 Track
+                  <AssetIcon name="location" /> Track
                 </Link>
               </div>
             </div>
@@ -252,8 +252,8 @@ function OrderHistory({ token, onReorder }) {
   );
 }
 
-// ─── My Reservations tab ─────────────────────────────────────
-function UserReservations({ token }) {
+// --- My Reservations tab -------------------------------------
+function UserReservations({ token, onAuthFailure }) {
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -270,6 +270,7 @@ function UserReservations({ token }) {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
+        if (onAuthFailure(res)) return;
         const d = await res.json();
         setError(d.error || 'Failed to fetch reservations.');
         return;
@@ -343,7 +344,7 @@ function UserReservations({ token }) {
             <div className="order-group-meta">
               <span className="order-group-id">{reservationLabels.get(r.id) || '—'}</span>
               <span className="order-group-date">
-                📅 {formatCalendarDay(validCalendarDay(r.reservation_date))} at 🕒 {reservationTimeLabel(r)}
+                <AssetIcon name="calendar" /> {formatCalendarDay(validCalendarDay(r.reservation_date))} at {reservationShiftText(r)}
               </span>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -371,8 +372,8 @@ function UserReservations({ token }) {
   );
 }
 
-// ─── My Details tab ──────────────────────────────────────────
-function MyDetails({ user, token, onProfileUpdate }) {
+// --- My Details tab ------------------------------------------
+function MyDetails({ user, token, onProfileUpdate, onAuthFailure }) {
   const [form, setForm] = useState({
     name: user?.name || '',
     email: user?.email || '',
@@ -415,10 +416,12 @@ function MyDetails({ user, token, onProfileUpdate }) {
         body: JSON.stringify(body),
       });
 
-      const data = await res.json();
       if (!res.ok) {
+        if (onAuthFailure(res)) return;
+        const data = await res.json();
         setFeedback({ msg: data.error || 'Update failed.', type: 'error' });
       } else {
+        const data = await res.json();
         setFeedback({ msg: 'Profile updated successfully!', type: 'success' });
         // Clear password fields
         setForm((prev) => ({ ...prev, currentPassword: '', newPassword: '', confirmPassword: '' }));
@@ -533,11 +536,11 @@ function MyDetails({ user, token, onProfileUpdate }) {
   );
 }
 
-// ─── Main Profile page ───────────────────────────────────────
+// --- Main Profile page ---------------------------------------
 export default function Profile() {
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
-  const { user, token, login: loginUser } = useContext(AuthContext);
+  const { user, token, login: loginUser, handleAuthFailure } = useContext(AuthContext);
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab]     = useState('details');
@@ -630,13 +633,13 @@ export default function Profile() {
 
         {/* Tab content */}
         {activeTab === 'details' && (
-          <MyDetails user={user} token={token} onProfileUpdate={handleProfileUpdate} />
+          <MyDetails user={user} token={token} onProfileUpdate={handleProfileUpdate} onAuthFailure={handleAuthFailure} />
         )}
         {activeTab === 'history' && (
-          <OrderHistory token={token} onReorder={handleReorder} />
+          <OrderHistory token={token} onReorder={handleReorder} onAuthFailure={handleAuthFailure} />
         )}
         {activeTab === 'reservations' && (
-          <UserReservations token={token} />
+          <UserReservations token={token} onAuthFailure={handleAuthFailure} />
         )}
       </div>
 

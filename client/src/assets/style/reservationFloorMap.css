@@ -20,6 +20,18 @@
 .floor-map-heading p,
 .floor-zone-heading p { margin: 0; color: #738076; font-size: .78rem; }
 
+.floor-map-shift {
+  display: inline-block;
+  margin-top: .4rem;
+  padding: .2rem .65rem;
+  border-radius: 999px;
+  background: #e8f1ea;
+  color: #24583a;
+  font-size: .74rem;
+  font-weight: 600;
+  max-width: 100%;
+}
+
 .floor-map-legend { display: flex; flex-wrap: wrap; gap: .85rem; color: #59665d; font-size: .76rem; }
 .floor-map-legend span { display: inline-flex; align-items: center; gap: .35rem; }
 .floor-map-legend i { width: .65rem; height: .65rem; border-radius: 50%; display: inline-block; }
@@ -87,6 +99,9 @@
 .floor-table.selectable { cursor: pointer; }
 .floor-table.selectable:hover { transform: translateY(-3px); box-shadow: 0 7px 15px rgba(30,70,42,.15); }
 .floor-table.selected { border-color: #277ec1; background: #e6f2ff; color: #194f7c; box-shadow: 0 0 0 3px rgba(50, 130, 196, .23), 0 5px 12px rgba(30,70,42,.12); }
+.floor-table.recommended { box-shadow: 0 0 0 3px rgba(35, 145, 87, .28), 0 5px 12px rgba(30,70,42,.12); }
+.floor-table.below-minimum { border-color: #d94d42; box-shadow: 0 0 0 3px rgba(217, 77, 66, .25); }
+.floor-table-recommendation { display: block; padding: .14rem .3rem; border-radius: 999px; background: #d7f1df; color: #176039; font-size: .58rem; font-weight: 800; line-height: 1.2; }
 .floor-table:disabled { cursor: default; opacity: .94; }
 .floor-table-topline { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
 .floor-table-topline strong { font-size: .77rem; line-height: 1.1; }
@@ -96,6 +111,8 @@
 .floor-table-time,
 .floor-table-guest { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .64rem; }
 .floor-table-guest { max-width: 100%; }
+.floor-table-waiter { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-size: .64rem; font-weight: 700; }
+.floor-table.bar-seat .floor-table-waiter { max-width: 100%; font-size: .53rem; }
 
 .floor-map-lower {
   display: grid;

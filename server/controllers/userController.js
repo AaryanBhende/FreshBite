@@ -77,15 +77,20 @@ export const updateProfile = async (req, res) => {
   }
 };
 
-const EMPLOYEE_ROLES = new Set(['driver', 'kitchen']);
+const EMPLOYEE_ROLE_LIST = ['driver', 'kitchen', 'operator', 'waiter'];
+const EMPLOYEE_ROLES = new Set(EMPLOYEE_ROLE_LIST);
 const employeeId = () => `employee-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export const getEmployees = async (_req, res) => {
   try {
     const [employees] = await pool.query(
-      "SELECT id, name, email, role, created_at FROM users WHERE role IN ('driver', 'kitchen') ORDER BY role, name"
+      'SELECT id, name, email, role, is_available, created_at FROM users WHERE role IN (?, ?, ?, ?) ORDER BY role, name',
+      EMPLOYEE_ROLE_LIST
     );
-    res.json(employees);
+    res.json(employees.map((employee) => ({
+      ...employee,
+      is_available: employee.role === 'driver' ? Boolean(employee.is_available) : null,
+    })));
   } catch (error) { res.status(500).json({ error: error.message }); }
 };
 
@@ -120,7 +125,10 @@ export const updateEmployee = async (req, res) => {
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
   try {
-    const [employees] = await pool.query("SELECT id FROM users WHERE id = ? AND role IN ('driver', 'kitchen')", [req.params.id]);
+    const [employees] = await pool.query(
+      'SELECT id FROM users WHERE id = ? AND role IN (?, ?, ?, ?)',
+      [req.params.id, ...EMPLOYEE_ROLE_LIST]
+    );
     if (!employees.length) return res.status(404).json({ error: 'Employee not found.' });
     const values = [cleanName, cleanEmail];
     let passwordSql = '';
@@ -139,7 +147,10 @@ export const updateEmployee = async (req, res) => {
 
 export const deleteEmployee = async (req, res) => {
   try {
-    const [result] = await pool.query("DELETE FROM users WHERE id = ? AND role IN ('driver', 'kitchen')", [req.params.id]);
+    const [result] = await pool.query(
+      'DELETE FROM users WHERE id = ? AND role IN (?, ?, ?, ?)',
+      [req.params.id, ...EMPLOYEE_ROLE_LIST]
+    );
     if (!result.affectedRows) return res.status(404).json({ error: 'Employee not found.' });
     res.json({ success: true, message: 'Employee deleted.' });
   } catch (error) { res.status(500).json({ error: error.message }); }

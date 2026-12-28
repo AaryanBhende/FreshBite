@@ -1,3 +1,4 @@
+import AssetIcon from './AssetIcon.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import '../assets/style/menu.css';
 
@@ -132,7 +133,7 @@ export default function AdminReviews({ token }) {
 
   return (
     <div className="admin-reviews-container">
-      {/* ── Toolbar & Filters ── */}
+      {/* -- Toolbar & Filters -- */}
       <div className="admin-res-toolbar">
         <div className="admin-res-filters">
           <div className="admin-filter-item">
@@ -186,7 +187,7 @@ export default function AdminReviews({ token }) {
         </button>
       </div>
 
-      {/* ── Stats Summary Bar ── */}
+      {/* -- Stats Summary Bar -- */}
       <div className="admin-res-stats">
         <div className="res-stat-card">
           <div className="res-stat-number">{reviewsTotal}</div>
@@ -207,7 +208,7 @@ export default function AdminReviews({ token }) {
         </div>
         <div className="res-stat-card">
           <div className="res-stat-number review-stat-average">
-            ★ {avgStars}
+            <AssetIcon name="star" /> {avgStars}
           </div>
           <div className="res-stat-label">Loaded Average Score</div>
         </div>
@@ -216,7 +217,7 @@ export default function AdminReviews({ token }) {
       {loading && <p className="admin-review-loading">Loading customer reviews…</p>}
       {error && <p className="admin-review-error">{error}</p>}
 
-      {/* ── Reviews Moderation Table ── */}
+      {/* -- Reviews Moderation Table -- */}
       {(!loading || reviews.length > 0) && (
         <div className="admin-table-wrapper">
           {reviews.length === 0 && !loading ? (
@@ -261,6 +262,9 @@ export default function AdminReviews({ token }) {
                       <td>
                         <div>
                           <strong>{r.author_name}</strong>
+                          {Boolean(r.verified_buyer) && (
+                            <span className="verified-buyer-badge">Verified Buyer</span>
+                          )}
                           {r.author_email && (
                             <div className="admin-review-email">
                               {r.author_email}
@@ -270,7 +274,7 @@ export default function AdminReviews({ token }) {
                       </td>
                       <td>
                         <span className="admin-review-stars">
-                          {'★'.repeat(r.rating)}
+                          {Array.from({ length: r.rating }, (_, i) => <AssetIcon key={i} name="star" />)}
                         </span>{' '}
                         <small className="admin-review-rating">({r.rating}/5)</small>
                       </td>

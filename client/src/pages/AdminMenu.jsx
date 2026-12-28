@@ -1,18 +1,31 @@
+import AssetIcon from '../components/AssetIcon.jsx';
 import React, { useState, useEffect, useContext, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
-import AdminReservations from "../components/AdminReservations";
 import AdminReviews from "../components/AdminReviews";
 import AdminPromotions from "../components/AdminPromotions";
 import AdminCRM from "../components/AdminCRM";
 import AdminEmployees from "../components/AdminEmployees";
+import AdminTableAssignments from "../components/AdminTableAssignments";
 import { readJsonResponse } from "../utils/readJsonResponse";
 import "../assets/style/menu.css";
 
 const AVAILABLE_TAGS = ["Vegetarian", "Non-Veg", "Vegan", "Gluten-Free"];
+const takeoutStatusLabel = (group) => {
+  if (group.completed || group.stage === 'completed') return 'Paid & Completed';
+  if (group.stage === 'ready' || group.kitchen_status === 'ready') return 'Ready for Pick up';
+  if (group.stage === 'preparing' || group.kitchen_status === 'preparing') return 'Being Prepared';
+  return 'Order Placed';
+};
+const dineInStatusLabel = (group) => {
+  if (group.completed || group.stage === 'completed') return 'Completed & Paid';
+  if (group.stage === 'ready' || group.kitchen_status === 'ready') return 'A Meal is Ready';
+  if (group.stage === 'preparing' || group.kitchen_status === 'preparing') return 'Being Prepared';
+  return 'Order Placed';
+};
 
 export default function AdminMenu() {
-  const { token, user } = useContext(AuthContext);
+  const { token, user, handleAuthFailure } = useContext(AuthContext);
   const location = useLocation();
   const navigate = useNavigate();
   const activeTab = location.pathname === "/admin" ? "overview" : ({
@@ -21,36 +34,36 @@ export default function AdminMenu() {
     "/admin/management": "menu",
   }[location.pathname] || "overview");
   const setActiveTab = (tab) => {
-    const section = { overview: "/admin", orders: "/admin/operations", reservations: "/admin/operations", promotions: "/admin/marketing", crm: "/admin/marketing", menu: "/admin/management", reviews: "/admin/management", employees: "/admin/management", rush: "/admin" };
-    const destination = ['menu', 'reviews', 'employees'].includes(tab)
+    const section = { overview: "/admin", orders: "/admin/operations", promotions: "/admin/marketing", crm: "/admin/marketing", menu: "/admin/management", reviews: "/admin/management", employees: "/admin/management", assignments: "/admin/management", rush: "/admin" };
+    const destination = ['menu', 'reviews', 'employees', 'assignments'].includes(tab)
       ? `/admin/management?view=${tab}`
       : section[tab] || "/admin";
     navigate(destination);
-    if (tab === "reservations") setFeatureTab("reservations");
-    else if (tab === "orders") setFeatureTab("orders");
+    if (tab === "orders") setFeatureTab("orders");
     else if (tab === "crm") setFeatureTab("crm");
     else if (tab === "promotions") setFeatureTab("promotions");
     else if (tab === "reviews") setFeatureTab("reviews");
     else if (tab === "employees") setFeatureTab("employees");
+    else if (tab === "assignments") setFeatureTab("assignments");
     else if (tab === "menu") setFeatureTab("menu");
     else if (tab === "rush") setFeatureTab("rush");
   };
   const [featureTab, setFeatureTab] = useState(() => {
     const requestedView = new URLSearchParams(location.search).get('view');
-    return location.pathname === '/admin/management' && ['menu', 'reviews', 'employees'].includes(requestedView)
+    return location.pathname === '/admin/management' && ['menu', 'reviews', 'employees', 'assignments'].includes(requestedView)
       ? requestedView : 'orders';
   });
   useEffect(() => {
     if (location.pathname !== '/admin/management') return;
     const requestedView = new URLSearchParams(location.search).get('view');
-    setFeatureTab(['menu', 'reviews', 'employees'].includes(requestedView) ? requestedView : 'menu');
+    setFeatureTab(['menu', 'reviews', 'employees', 'assignments'].includes(requestedView) ? requestedView : 'menu');
   }, [location.pathname, location.search]);
   const sectionTab = location.pathname === "/admin/operations"
-    ? (featureTab === "reservations" ? "reservations" : "orders")
+    ? "orders"
     : location.pathname === "/admin/marketing"
       ? (featureTab === "crm" ? "crm" : "promotions")
       : location.pathname === "/admin/management"
-      ? (featureTab === "employees" ? "employees" : featureTab === "reviews" ? "reviews" : "menu")
+      ? (featureTab === "employees" ? "employees" : featureTab === "assignments" ? "assignments" : featureTab === "reviews" ? "reviews" : "menu")
         : activeTab;
   const [items, setItems] = useState([]);
   const [editingItem, setEditingItem] = useState(null);
@@ -145,6 +158,7 @@ export default function AdminMenu() {
       const res = await fetch("/api/contact/mailtrap", {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (handleAuthFailure(res)) return;
       if (!res.ok) return;
       const messages = await readJsonResponse(res);
       setMailtrapMessages(messages);
@@ -175,6 +189,7 @@ export default function AdminMenu() {
         method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ rush_override: value }),
       });
+      if (handleAuthFailure(response)) return;
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(data.error || 'Could not save setting.');
       setRushMessage('Rush status updated.');
@@ -277,6 +292,7 @@ export default function AdminMenu() {
       headers: { Authorization: `Bearer ${token}` },
       body: data,
     });
+    if (handleAuthFailure(res)) return;
     if (res.ok) {
       fetchMenuItems();
       handleReset();
@@ -312,6 +328,7 @@ export default function AdminMenu() {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (handleAuthFailure(res)) return;
     if (res.ok) {
       fetchMenuItems();
     }
@@ -330,6 +347,7 @@ export default function AdminMenu() {
       const res = await fetch(`/api/orders?page=${page}&limit=10`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (handleAuthFailure(res)) return;
       if (!res.ok) {
         throw new Error(`Server error:${res.status}`);
       }
@@ -369,13 +387,32 @@ export default function AdminMenu() {
           formattedDate: rawDate.toLocaleDateString(),
           username: item.username || "Guest/Unknown",
           order_type: item.order_type || "Dine In",
+          taken_by_name: item.taken_by_name || item.placed_by_waiter_name || null,
+          taken_by_role: item.taken_by_role || (item.placed_by_waiter_name ? 'waiter' : null),
+          served_by_name: item.served_by_name || null,
+          table_owner_waiter_name: item.table_owner_waiter_name || null,
+          is_on_behalf: Boolean(item.is_on_behalf),
           table_id: item.table_id,
           table_number: item.table_number,
           table_zone: item.table_zone,
           address: item.address,
           completed: Boolean(item.completed),
           kitchen_status: item.kitchen_status || 'pending',
+          stage: item.stage || '',
+          payment_method: item.payment_method || null,
+          payment_status: item.payment_status || null,
+          payment_channel: item.payment_channel || null,
+          kot_generated: Boolean(item.kot_generated),
+          kot_generated_at: item.kot_generated_at || null,
+          bill_generated_at: item.bill_generated_at || null,
+          operator_closed_at: item.operator_closed_at || null,
           delivery_status: item.delivery_status,
+          cod_collected_amount: item.cod_collected_amount == null ? null : Number(item.cod_collected_amount),
+          delivery_otp_sent_at: item.delivery_otp_sent_at || null,
+          delivery_otp_verified_at: item.delivery_otp_verified_at || null,
+          operator_ready_at: item.operator_ready_at || null,
+          driver_pickup_confirmed_at: item.driver_pickup_confirmed_at || null,
+          delivery_completed_at: item.delivery_completed_at || null,
           driver_id: item.driver_id,
           driver_name: item.driver_name,
           delivery_failure_reason: item.delivery_failure_reason,
@@ -431,6 +468,7 @@ export default function AdminMenu() {
         const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/failure-read`, {
           method: 'PUT', headers: { Authorization: `Bearer ${token}` },
         });
+        if (handleAuthFailure(response)) return;
         if (response.ok) {
           setGroupedOrders((orders) => orders.map((order) => order.order_id === orderId
             ? { ...order, delivery_failure_read_at: new Date().toISOString() } : order));
@@ -454,6 +492,7 @@ export default function AdminMenu() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ isFavorite: next }),
       });
+      if (handleAuthFailure(res)) return;
       if (!res.ok) throw new Error("Failed");
     } catch (err) {
       console.error("Failed to update favorite:", err);
@@ -466,6 +505,7 @@ export default function AdminMenu() {
       const response = await fetch(`/api/orders/${encodeURIComponent(group.order_id)}/picked-up`, {
         method: 'PUT', headers: { Authorization: `Bearer ${token}` },
       });
+      if (handleAuthFailure(response)) return;
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(data.error || 'Could not confirm pickup.');
       fetchOrders();
@@ -481,6 +521,7 @@ export default function AdminMenu() {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (handleAuthFailure(response)) return;
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(data.error || `Could not delete order item ${item.id}.`);
       return item.id;
@@ -535,7 +576,7 @@ export default function AdminMenu() {
       <div className="menu-header admin-header">
         <h1>{location.pathname === "/admin" ? "Admin Dashboard" : location.pathname.endsWith("operations") ? "Operations" : location.pathname.endsWith("marketing") ? "Marketing" : "Management"}</h1>
         {location.pathname !== "/admin" && <div className="admin-tabs" role="tablist" aria-label="Admin section views">
-          {(location.pathname.endsWith("operations") ? [["orders", "Order Management"], ["reservations", "Reservations"]] : location.pathname.endsWith("marketing") ? [["promotions", "Promotions"], ["crm", "Customer CRM"]] : [["menu", "Menu Management"], ["reviews", "Reviews & Moderation"], ["employees", "Employee Management"]]).map(([tab, label]) =>
+          {(location.pathname.endsWith("operations") ? [["orders", "Order Management"]] : location.pathname.endsWith("marketing") ? [["promotions", "Promotions"], ["crm", "Customer CRM"]] : [["menu", "Menu Management"], ["reviews", "Reviews & Moderation"], ["employees", "Employee Management"], ["assignments", "Waiter Assignments"]]).map(([tab, label]) =>
             <button key={tab} type="button" role="tab" aria-selected={sectionTab === tab} className={`btn-primary ${sectionTab === tab ? "" : "btn-secondary"}`} onClick={() => setActiveTab(tab)}>{label}</button>
           )}
         </div>}
@@ -575,7 +616,7 @@ export default function AdminMenu() {
             <p>Everything you need, organized around the way you work.</p>
             <div className="admin-dashboard-actions">
               <button type="button" className="admin-workspace-card" onClick={() => setActiveTab("orders")}>
-                <strong>⚡ Operations</strong><span>Order Management · Reservations</span>
+                <strong>⚡ Operations</strong><span>Order Management</span>
               </button>
               <button type="button" className="admin-workspace-card" onClick={() => setActiveTab("promotions")}>
                 <strong>📢 Marketing</strong><span>Promotions · Customer CRM</span>
@@ -741,7 +782,7 @@ export default function AdminMenu() {
                           onClick={() => handleToggleFavorite(item)}
                           title={item.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
                         >
-                          ★
+                          <AssetIcon name="star" />
                         </button>
                         <strong>{item.title}</strong>
                       </div>
@@ -774,6 +815,7 @@ export default function AdminMenu() {
       )}
 
       {sectionTab === "employees" && <AdminEmployees token={token} />}
+      {sectionTab === "assignments" && <AdminTableAssignments token={token} />}
 
       {sectionTab === "orders" && (
         <div className="sidebar-card admin-card-orders">
@@ -809,6 +851,14 @@ export default function AdminMenu() {
                         </td>
                         <td className="admin-cell-bold">
                           {group.username}
+                          {group.is_on_behalf && (
+                            <span
+                              className="admin-on-behalf-badge"
+                              title={`On behalf of ${group.table_owner_waiter_name || 'another waiter'}`}
+                            >
+                              On behalf
+                            </span>
+                          )}
                         </td>
                         <td>
                           <span className="category-tag">{group.order_type}</span>
@@ -822,35 +872,33 @@ export default function AdminMenu() {
                         <td>
                           <span
                             className={`admin-status ${
-                              group.delivery_status === 'failed' ? "admin-status--failed" : group.delivery_status === 'picked_up' || group.delivery_status === 'delivered' || group.completed || group.kitchen_status === 'ready' ? "admin-status--completed" : "admin-status--pending"
+                              group.delivery_status === 'failed' ? "admin-status--failed" : (group.order_type === 'Takeout' || group.order_type === 'Dine In')
+                                ? group.completed ? "admin-status--completed" : "admin-status--pending"
+                                : group.delivery_status === 'picked_up' || group.delivery_status === 'delivered' || group.completed || group.kitchen_status === 'ready' ? "admin-status--completed" : "admin-status--pending"
                             }`}
                           >
                             {group.order_type === 'Delivery'
                               ? (group.delivery_status === 'awaiting_otp'
-                                  ? 'Awaiting Customer OTP'
+                                  ? 'OTP Sent · Awaiting Verification'
                                   : group.delivery_status === 'picked_up'
                                     ? 'Out for Delivery'
                                     : group.delivery_status === 'delivered'
-                                      ? 'Completed'
+                                      ? (group.payment_method === 'cod' && !group.completed
+                                        ? 'Delivered · Awaiting COD Closure'
+                                        : 'Delivered & Completed')
                                       : group.delivery_status === 'failed'
                                         ? 'Delivery Failed'
                                         : group.kitchen_status === 'ready'
-                                          ? 'Ready for Delivery'
+                                          ? 'Ready for Pickup'
                                           : group.kitchen_status === 'preparing'
                                             ? 'Being Prepared'
                                             : group.delivery_status === 'accepted'
                                               ? 'Accepted · Awaiting Pickup'
                                               : 'Order Placed')
-                              : group.order_type === 'Dine In' && group.kitchen_status === 'ready'
-                                ? 'Completed'
+                              : group.order_type === 'Dine In'
+                                ? dineInStatusLabel(group)
                               : group.order_type === 'Takeout'
-                                ? (group.completed
-                                    ? 'Completed'
-                                    : group.kitchen_status === 'ready'
-                                      ? 'Ready'
-                                      : group.kitchen_status === 'preparing'
-                                        ? 'Preparing'
-                                        : 'Pending')
+                                ? takeoutStatusLabel(group)
                                 : group.kitchen_status === 'ready'
                                   ? 'Ready'
                                   : group.kitchen_status === 'preparing'
@@ -861,8 +909,7 @@ export default function AdminMenu() {
                           </span>
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
-                          {((group.order_type === 'Delivery' && group.kitchen_status === 'ready' && group.delivery_status === 'accepted') ||
-                            (group.order_type === 'Takeout' && group.kitchen_status === 'ready' && !group.completed)) && (
+                          {group.order_type === 'Delivery' && group.kitchen_status === 'ready' && group.delivery_status === 'accepted' && (
                             <button
                               className="btn-secondary admin-btn-sm admin-btn-mark"
                               onClick={() => handleConfirmPickup(group)}
@@ -881,12 +928,19 @@ export default function AdminMenu() {
                       {isExpanded && (
                         <tr className="admin-order-details-row">
                           <td colSpan="6" className="admin-order-details">
-                            {(group.driver_name || group.address) && (
-                              <div className="admin-order-meta">
-                                {group.driver_name && <div><strong>Driver:</strong> {group.driver_name}</div>}
-                                {group.address && <div><strong>Address:</strong> {group.address}</div>}
+                            <div className="admin-order-meta">
+                              <div>
+                                <strong>Taken by:</strong> {group.served_by_name || group.taken_by_name}
+                                {group.taken_by_role && group.taken_by_role !== 'waiter' ? ` (${group.taken_by_role})` : ''}
                               </div>
-                            )}
+                              {group.is_on_behalf && (
+                                <div className="admin-on-behalf-note">
+                                  <strong>On behalf of:</strong> {group.table_owner_waiter_name || 'another waiter'}
+                                </div>
+                              )}
+                              {group.driver_name && <div><strong>Driver:</strong> {group.driver_name}</div>}
+                              {group.address && <div><strong>Address:</strong> {group.address}</div>}
+                            </div>
                             {group.delivery_status === 'failed' && <div className="admin-order-failure">
                               <div><strong>Failure tag:</strong> {group.delivery_failure_reason || 'Reason not provided.'}</div>
                               {group.delivery_failure_details && <div className="admin-order-failure-details"><strong>Driver details:</strong> {group.delivery_failure_details}</div>}
@@ -920,10 +974,6 @@ export default function AdminMenu() {
           {ordersLoadingMore && <p className="admin-orders-loading" role="status">Loading more orders…</p>}
           {groupedOrders.length > 0 && groupedOrders.length >= ordersTotalCount && <p className="admin-orders-loading">All orders loaded.</p>}
         </div>
-      )}
-
-      {sectionTab === "reservations" && (
-        <AdminReservations token={token} />
       )}
 
       {sectionTab === "reviews" && (
@@ -965,7 +1015,7 @@ export default function AdminMenu() {
           }}
           title="Notification Messages"
         >
-          ✉
+          <AssetIcon name="email" />
           {unreadCount > 0 && <span className="admin-mail-badge">{unreadCount}</span>}
         </button>
       </div>

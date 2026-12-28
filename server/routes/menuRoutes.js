@@ -11,7 +11,7 @@ import {
   deleteMenuItem,
   setAvailability,
 } from '../controllers/menuController.js';
-import { verifyToken, verifyAdmin, verifyKitchen } from '../middleware/authMiddleware.js';
+import { verifyToken, verifyAdmin } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -37,8 +37,8 @@ router.get('/', getMenuItems);
 router.get('/favorites', getFavoriteItems);
 router.put('/:id/favorite', verifyToken, verifyAdmin, setFavorite);
 router.put('/:id/availability', verifyToken, (req, res, next) => {
-  if (req.user?.role === 'admin') return next();
-  return verifyKitchen(req, res, next);
+  if (req.user?.role === 'admin' || req.user?.role === 'operator') return next();
+  return res.status(403).json({ error: 'Access denied. Admin or operator privileges required.' });
 }, setAvailability);
 
 // Admin item management routes

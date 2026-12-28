@@ -18,6 +18,8 @@ import promotionRoutes from './routes/promotionRoutes.js';
 import rushRoutes from './routes/rushRoutes.js';
 import tableRoutes from './routes/tableRoutes.js';
 import kdsRoutes from './routes/kdsRoutes.js';
+import operatorRoutes from './routes/operatorRoutes.js';
+import waiterRoutes from './routes/waiterRoutes.js';
 import ensureSchema from './config/initSchema.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -62,6 +64,8 @@ app.use('/api/ratings', ratingRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/kds', kdsRoutes);
+app.use('/api/operator', operatorRoutes);
+app.use('/api/waiter', waiterRoutes);
 app.use('/api/promotions', promotionRoutes);
 app.use('/api/rush', rushRoutes);
 app.use('/api/contact', contactRoutes);

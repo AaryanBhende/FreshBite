@@ -31,6 +31,8 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
     onClose();
   };
 
+  const [showPassword, setShowPassword] = useState(false);
+  
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting || googleLoading) return;
@@ -139,14 +141,24 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }) {
 
           <div className="auth-form-group">
             <label className="auth-label">Password</label>
-            <input
-              type="password"
-              required
-              placeholder=""
-              value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              className="auth-input"
-            />
+            <div className="password-input-wrapper">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                placeholder=""
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                className="auth-input"
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
           </div>
 
           <button type="submit" className="auth-btn-primary" disabled={isSubmitting || googleLoading}>

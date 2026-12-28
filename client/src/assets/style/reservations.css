@@ -56,7 +56,7 @@
   border-bottom: 2px solid #f0f0f0;
 }
 
-/* ── Booking Form Grid ── */
+/* -- Booking Form Grid -- */
 .res-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -105,7 +105,7 @@
   background: #fff;
 }
 
-/* ── Slot Picker Section ── */
+/* -- Slot Picker Section -- */
 .slots-section {
   margin-top: 1.5rem;
   padding-top: 1.5rem;
@@ -184,6 +184,7 @@
 }
 
 .slot-btn.selected .slot-time,
+.slot-btn.selected .slot-shift-name,
 .slot-btn.selected .slot-seats {
   color: #ffffff !important;
 }
@@ -213,6 +214,30 @@
   font-weight: 600;
 }
 
+/* -- Shift selector (two fixed full shifts) -- */
+.slots-grid--shifts {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.85rem;
+}
+
+.slot-btn--shift {
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem;
+}
+
+.slot-shift-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.slot-btn--shift .slot-time {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .res-submit-btn {
   width: 100%;
   padding: 0.85rem;
@@ -236,7 +261,7 @@
   cursor: not-allowed;
 }
 
-/* ── Capacity Warning Banner ── */
+/* -- Capacity Warning Banner -- */
 .capacity-warning {
   margin-top: 1rem;
   padding: 0.75rem 1rem;
@@ -247,7 +272,7 @@
   font-size: 0.9rem;
 }
 
-/* ── Feedback Message ── */
+/* -- Feedback Message -- */
 .res-feedback {
   margin-top: 1rem;
   padding: 0.85rem 1.2rem;
@@ -265,7 +290,7 @@
   border: 1px solid #ffcdd2;
 }
 
-/* ── Status Badges ── */
+/* -- Status Badges -- */
 .res-status-badge {
   display: inline-block;
   padding: 0.28rem 0.75rem;
@@ -281,7 +306,7 @@
 .status-Completed { background: #ede7f6; color: #512da8; }
 .status-Cancelled { background: #ffebee; color: #c62828; }
 
-/* ── Admin Reservations Dashboard ── */
+/* -- Admin Reservations Dashboard -- */
 .admin-res-container {
   display: flex;
   flex-direction: column;
@@ -346,7 +371,7 @@
   border-color: var(--color-primary, #2e7d32);
 }
 
-/* ── Stats Summary Bar ── */
+/* -- Stats Summary Bar -- */
 .admin-res-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -374,7 +399,7 @@
   margin-top: 0.2rem;
 }
 
-/* ── Admin Table View ── */
+/* -- Admin Table View -- */
 .admin-table-wrapper {
   overflow-x: auto;
   background: #fff;
@@ -408,6 +433,53 @@
   background: #fafcfa;
 }
 
+.admin-res-waiter {
+  white-space: normal;
+}
+
+.admin-res-waiter > strong {
+  display: block;
+}
+
+.admin-res-takeover {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.admin-res-takeover summary {
+  color: #2c7a4b;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-res-takeover ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-res-takeover li {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  background: #f5f8fd;
+  color: #33463c;
+  font-weight: 400;
+}
+
+.admin-res-takeover li span {
+  color: #708075;
+  font-size: 0.72rem;
+}
+
+.admin-res-takeover-note {
+  color: #1f4e8c;
+  font-style: italic;
+}
+
 .status-select {
   padding: 0.35rem 0.6rem;
   border-radius: 6px;
@@ -417,7 +489,7 @@
   cursor: pointer;
 }
 
-/* ── Calendar / Timeline Day Grid ── */
+/* -- Calendar / Timeline Day Grid -- */
 .calendar-view-container {
   display: flex;
   flex-direction: column;
@@ -436,7 +508,7 @@
 
 .calendar-slots-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 1rem;
 }
 
@@ -453,8 +525,10 @@
   background: #f4f8f4;
   border-bottom: 1px solid #e0e0e0;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 0.35rem;
 }
 
 .slot-block-time {
@@ -499,8 +573,10 @@
 
 .party-card-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 0.35rem;
 }
 
 .party-guest-name {
@@ -516,7 +592,7 @@
   gap: 0.5rem;
 }
 
-/* ── Walk-in Modal ── */
+/* -- Walk-in Modal -- */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -592,7 +668,7 @@
 .reservation-confirmation-icon {
   width: 48px; /* Change to your preferred size */
   height: 48px;
-  background-image: url('../icons/calendar-check.svg'); /* Path to your SVG icon */
+  background-image: url('../icons/calneder-check.svg'); /* Path to your SVG icon */
   background-size: contain;
   background-position: center;
   background-repeat: no-repeat;
@@ -661,4 +737,166 @@
 @media (max-width: 600px) {
   .reservation-confirmation-actions .res-book-another-btn,
   .reservation-confirmation-actions .tracker-back-btn.reservation-profile-link { flex: 0 0 auto; width: 100%; }
+}
+
+/* -- Same-Day Shift Columns (Calendar / Shift Grid) -- */
+.admin-res-container .timeline-matrix {
+  display: grid;
+  gap: 1rem;
+}
+
+.admin-res-container .timeline-matrix-head {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-radius: 10px;
+  background: #e9f1eb;
+  color: #173d2b;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.admin-res-container .timeline-day-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+  padding: 1rem;
+  border: 1px solid #dce5de;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(23, 61, 43, 0.06);
+}
+
+.admin-res-container .timeline-day-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.85rem;
+  border-radius: 10px;
+  background: #f1f6f2;
+  color: #173d2b;
+}
+
+.admin-res-container .timeline-day-label strong {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-res-container .timeline-day-label span {
+  color: #53645a;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.admin-res-container .timeline-day-row .slot-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  border-radius: 12px;
+  border: 1px solid #e2ebe4;
+  background: #fafcfa;
+}
+
+.admin-res-container .timeline-day-row .slot-reservations-list {
+  padding: 0.75rem;
+  gap: 0.6rem;
+}
+
+.admin-res-container .slot-empty-cell {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.75rem;
+  padding: 1rem;
+  border: 1px dashed #d5e1d8;
+  border-radius: 10px;
+  background: #fff;
+  color: #6a756f;
+  font-size: 0.85rem;
+}
+
+.admin-res-container .party-guest-name {
+  text-transform: capitalize;
+}
+
+.admin-res-container .party-card-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
+  font-size: 0.8rem;
+  color: #53645a;
+}
+
+.admin-res-container .party-card-details > span {
+  white-space: nowrap;
+}
+
+.admin-res-container .party-waiter-chip {
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  background: #eef6f0;
+  color: #0c4a34;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+@media (max-width: 960px) {
+  .admin-res-container .timeline-matrix-head {
+    display: none;
+  }
+
+  .admin-res-container .timeline-day-row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-res-container .timeline-day-label {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+.reservation-minimum-banner { margin: .8rem 0; padding: .8rem 1rem; border: 1px solid #e5a04c; border-radius: 10px; background: #fff8eb; color: #754514; }
+.reservation-minimum-banner p { margin: 0 0 .55rem; font-weight: 700; }
+.reservation-minimum-banner button { margin: .2rem .35rem .2rem 0; padding: .42rem .7rem; border: 1px solid #b2762d; border-radius: 7px; background: white; color: #754514; cursor: pointer; font: inherit; font-weight: 700; }
+
+
+/* -- Star Icon -- */
+.star-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  object-fit: contain;
+}
+
+/* Color states (assumes a dark/black source asset) */
+.star-icon--gold {
+  filter: brightness(0) saturate(100%) invert(73%) sepia(67%) saturate(2258%) hue-rotate(2deg) brightness(102%) contrast(103%);
+}
+
+.star-icon--amber {
+  filter: brightness(0) saturate(100%) invert(62%) sepia(83%) saturate(1498%) hue-rotate(355deg) brightness(99%) contrast(95%);
+}
+
+.star-icon--green {
+  filter: brightness(0) saturate(100%) invert(37%) sepia(43%) saturate(1235%) hue-rotate(81deg) brightness(95%) contrast(93%);
+}
+
+.star-icon--muted {
+  filter: brightness(0) saturate(100%) invert(86%) sepia(3%) saturate(14%) hue-rotate(314deg) brightness(94%) contrast(88%);
+}
+
+.star-icon--slate {
+  filter: brightness(0) saturate(100%) invert(88%) sepia(6%) saturate(142%) hue-rotate(96deg) brightness(93%) contrast(89%);
+}
+
+.star-icon--hover-gray {
+  filter: brightness(0) saturate(100%) invert(56%) sepia(0%) saturate(0%) hue-rotate(180deg) brightness(95%) contrast(88%);
 }

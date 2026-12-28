@@ -1,0 +1,463 @@
+/* AdminTableAssignments — Floor Ownership / Waiter & Table Assignments console */
+
+.ta-card {
+  width: 100%;
+}
+
+/* --- KPI strip --- */
+.ta-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 1.25rem;
+}
+
+.ta-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #dce5de;
+  border-radius: 12px;
+  background: #f4f7f4;
+}
+
+.ta-kpi--accent {
+  border-color: #2e7d32;
+  background: #eaf5ec;
+}
+
+.ta-kpi-label {
+  color: #5c6b60;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ta-kpi-value {
+  color: #0c4a34;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Primary tabs --- */
+.ta-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.ta-tab {
+  padding: 0.55rem 1rem;
+  border: 1px solid #dce5de;
+  border-radius: 999px;
+  background: #fff;
+  color: #33473a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ta-tab:hover {
+  border-color: #2e7d32;
+  color: #2e7d32;
+}
+
+.ta-tab.is-active {
+  background: #0c4a34;
+  border-color: #0c4a34;
+  color: #fff;
+}
+
+/* --- Audit sub-tabs --- */
+.ta-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.85rem;
+}
+
+.ta-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid #dce5de;
+  border-radius: 8px;
+  background: #f7faf7;
+  color: #33473a;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ta-subtab:hover {
+  border-color: #2e7d32;
+  color: #2e7d32;
+}
+
+.ta-subtab.is-active {
+  background: #eaf5ec;
+  border-color: #2e7d32;
+  color: #0c4a34;
+}
+
+.ta-subtab-count,
+.ta-count {
+  display: inline-grid;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.35rem;
+  place-items: center;
+  border-radius: 999px;
+  background: #dce5de;
+  color: #24513a;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.ta-subtab.is-active .ta-subtab-count {
+  background: #2e7d32;
+  color: #fff;
+}
+
+/* --- Filter bar --- */
+.ta-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.ta-zone-filter {
+  width: auto;
+  min-width: 10rem;
+  flex: 0 1 auto;
+}
+
+.ta-search-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #dce5de;
+  border-radius: 8px;
+  background: #fff;
+  color: #2c3e50;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.ta-search-input:focus {
+  outline: 2px solid rgb(46 125 50 / 0.2);
+  border-color: #2e7d32;
+}
+
+.ta-filter-bar .ta-clear-btn {
+  padding: 0.55rem 0.9rem;
+  border: 1px solid #dce5de;
+  border-radius: 8px;
+  background: #fff;
+  color: #33473a;
+  font-weight: 700;
+}
+
+.ta-filter-bar .ta-clear-btn:hover {
+  border-color: #2e7d32;
+  background: #f4f7f4;
+}
+
+/* --- Contextual bulk bar --- */
+.ta-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #dce5de;
+  border-radius: 12px;
+  background: #f4f7f4;
+}
+
+.ta-bulk-bar.is-active {
+  border-color: #2e7d32;
+  background: #eaf5ec;
+}
+
+.ta-bulk-bar strong {
+  color: #0c4a34;
+}
+
+.ta-bulk-select {
+  width: auto;
+  min-width: 12rem;
+  flex: 0 1 auto;
+}
+
+.ta-bulk-bar .ta-bulk-apply {
+  padding: 0.65rem 1rem;
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.ta-bulk-bar .ta-bulk-apply:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+/* --- Sections --- */
+.ta-section {
+  margin-top: 1.25rem;
+}
+
+.ta-section:first-of-type {
+  margin-top: 0;
+}
+
+.ta-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.8rem;
+  color: #214d32;
+}
+
+.ta-audit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.ta-audit-filter {
+  width: auto;
+  min-width: 12rem;
+}
+
+.ta-banner {
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px dashed #b6c7b8;
+  border-radius: 10px;
+  background: #f4f7f4;
+  color: #40704f;
+  font-size: 0.88rem;
+}
+
+/* --- Waiter cards grid --- */
+.ta-waiter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1rem;
+}
+
+.ta-waiter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem;
+  border: 1px solid #dce5de;
+  border-radius: 12px;
+  background: #fbfdfb;
+  min-width: 0;
+}
+
+.ta-waiter-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.ta-waiter-head > div {
+  min-width: 0;
+}
+
+.ta-waiter-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ta-count {
+  flex: 0 0 auto;
+}
+
+.ta-waiter-name {
+  margin: 0;
+  color: #0c4a34;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.ta-waiter-email {
+  margin: 0.15rem 0 0;
+  color: #6b786d;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.ta-table-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ta-table-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #e3eae4;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.ta-table-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.ta-table-label {
+  color: #1f3528;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.ta-table-meta {
+  color: #6b786d;
+  font-size: 0.8rem;
+}
+
+.ta-row-actions {
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ta-row-actions .admin-control-select {
+  width: auto;
+  flex: 1 1 8rem;
+}
+
+.ta-row-actions > * {
+  min-width: 0;
+}
+
+.ta-banner,
+.employee-notice,
+.employee-error {
+  min-height: 2.5rem;
+  box-sizing: border-box;
+}
+
+/* --- Status badges --- */
+.ta-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #eef1ee;
+  color: #55655a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.ta-status-available { background: #e5f3e8; color: #27613a; }
+.ta-status-occupied { background: #fdecd6; color: #9a5b16; }
+.ta-status-billing { background: #e5eefb; color: #2b5b96; }
+.ta-status-cleaning { background: #f1e9dd; color: #7c5a33; }
+
+.ta-empty {
+  margin: 0;
+  color: #778178;
+}
+
+/* --- Grouped assignment history --- */
+.ta-history-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin: .8rem 0 1rem; padding: .8rem; border: 1px solid #dce5de; border-radius: 12px; background: #f7faf7; }
+.ta-history-toolbar > label { display: flex; flex-direction: column; gap: .25rem; color: #425649; font-size: .78rem; font-weight: 700; }
+.ta-history-toolbar .admin-control-select { min-width: 9rem; }
+.ta-history-toolbar .ta-history-toggle { flex-direction: row; align-items: center; min-height: 42px; font-size: .86rem; }
+.ta-history-groups { display: grid; gap: .75rem; }
+.ta-history-card { border: 1px solid #dce5de; border-radius: 12px; background: #fff; overflow: hidden; }
+.ta-history-card > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; padding: .85rem 1rem; cursor: pointer; color: #0c4a34; list-style-position: inside; }
+.ta-history-date, .ta-history-shift, .ta-history-nested { margin: .25rem .8rem .8rem; padding: .7rem; border-left: 2px solid #dce5de; }
+.ta-history-date h4, .ta-history-shift h4, .ta-history-shift h5, .ta-history-nested h5, .ta-history-subsection h5 { margin: 0 0 .5rem; color: #31563d; }
+.ta-history-entry { margin-top: .45rem; padding: .65rem .75rem; border: 1px solid #e3eae4; border-radius: 9px; background: #fbfdfb; }
+.ta-history-entry-head, .ta-history-entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; }
+.ta-history-entry-head { color: #284b34; }
+.ta-history-entry-meta { margin-top: .3rem; color: #68766b; font-size: .82rem; }
+.ta-history-entry-meta time { margin-left: auto; }
+.ta-reassignment-pill { display: inline-flex; padding: .15rem .5rem; border-radius: 999px; background: #fff0dc; color: #965514; font-size: .72rem; font-weight: 800; }
+.ta-history-subsection.is-reassignment { margin-top: .55rem; padding: .55rem; border-radius: 9px; background: #fffaf3; }
+.ta-estimate { color: #829087; font-size: .72rem; font-style: italic; }
+.ta-history-empty { padding: 1rem; }
+.ta-history-summary { margin-left: auto; color: #66766a; font-size: .78rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ta-history-load-more { display: block; margin: .9rem auto; padding: .6rem 1.1rem; border: 1px solid #2e7d32; border-radius: 8px; background: #fff; color: #0c4a34; font: inherit; font-weight: 700; cursor: pointer; }
+.ta-history-load-more:hover { background: #eaf5ec; }
+
+/* --- Responsive --- */
+@media (max-width: 640px) {
+  .ta-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ta-filter-bar,
+  .ta-bulk-bar,
+  .ta-history-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ta-zone-filter,
+  .ta-bulk-select,
+  .ta-audit-filter,
+  .ta-search-input,
+  .ta-history-toolbar .admin-control-select {
+    width: 100%;
+    min-width: 0;
+  }
+  .ta-history-entry-meta time { margin-left: 0; width: 100%; }
+  .ta-history-summary { width: 100%; margin-left: 0; }
+
+  .ta-waiter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ta-table-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ta-row-actions {
+    flex: 1 1 auto;
+    justify-content: stretch;
+  }
+
+  .ta-row-actions .admin-control-select {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+}

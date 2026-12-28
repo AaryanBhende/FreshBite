@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatReservationRange, formatReservationSlot } from '../utils/reservationSlots';
+import { formatReservationRange, formatShiftDescription } from '../utils/reservationSlots';
 import '../assets/style/reservationFloorMap.css';
 
 const ZONES = [
@@ -8,25 +8,30 @@ const ZONES = [
   { key: 'Bar', title: 'Bar Counter', description: 'Counter seats' },
 ];
 
-export default function ReservationFloorMap({ tables = [], selectedId, selectedIds, onSelect, admin = false }) {
+export default function ReservationFloorMap({ tables = [], selectedId, selectedIds, onSelect, admin = false, shift, recommendedIds = [], belowMinimumIds = [] }) {
   const grouped = tables.reduce((result, table) => {
     (result[table.zone] ||= []).push(table);
     return result;
   }, {});
 
+  // Active shift label/window (empty string when no shift is provided).
+  const shiftDescription = formatShiftDescription(shift);
+
   const renderTable = (table, zoneKey) => {
     const status = table.table_status || 'Free';
     const canSelect = !admin && status === 'Free';
     const isSelected = (selectedIds || (selectedId == null ? [] : [selectedId])).some((id) => Number(id) === Number(table.id));
+    const isRecommended = recommendedIds.some((id) => Number(id) === Number(table.id)) && status === 'Free';
+    const isBelowMinimum = belowMinimumIds.some((id) => Number(id) === Number(table.id));
     const label = zoneKey === 'Bar' ? `Bar ${table.table_number}` : `Table ${table.table_number}`;
-    const timeLabel = table.reservation_time ? (table.reservation_end_time
+    const timeLabel = table.reservation_time && table.reservation_end_time
       ? formatReservationRange(String(table.reservation_time).slice(0, 5), String(table.reservation_end_time).slice(0, 5))
-      : formatReservationSlot(table.reservation_time)) : '';
+      : '';
     return (
       <button
         type="button"
         key={table.id}
-        className={`floor-table capacity-${table.capacity} ${status.toLowerCase()} ${zoneKey === 'Bar' ? 'bar-seat' : ''} ${isSelected ? 'selected' : ''} ${canSelect ? 'selectable' : ''}`}
+        className={`floor-table capacity-${table.capacity} ${status.toLowerCase()} ${zoneKey === 'Bar' ? 'bar-seat' : ''} ${isSelected ? 'selected' : ''} ${isRecommended ? 'recommended' : ''} ${isBelowMinimum ? 'below-minimum' : ''} ${canSelect ? 'selectable' : ''}`}
         disabled={!canSelect}
         onClick={() => onSelect?.(table)}
         title={`${label} · ${table.capacity} ${table.capacity === 1 ? 'seat' : 'seats'} · ${status}${timeLabel ? ` · ${timeLabel}` : ''}`}
@@ -40,8 +45,10 @@ export default function ReservationFloorMap({ tables = [], selectedId, selectedI
           </span>
         </span>
         <span className="floor-table-state">{status}</span>
+        {isRecommended && <span className="floor-table-recommendation">Recommended · {table.capacity} seats</span>}
         {timeLabel && <span className="floor-table-time">{timeLabel}</span>}
         {admin && table.guest_name && <span className="floor-table-guest">{table.guest_name}</span>}
+        {admin && table.assigned_waiter_name && <span className="floor-table-waiter">Waiter: {table.assigned_waiter_name}</span>}
       </button>
     );
   };
@@ -51,7 +58,8 @@ export default function ReservationFloorMap({ tables = [], selectedId, selectedI
       <div className="floor-map-heading">
         <div>
           <h3>FRESHBITE · CURRENT TABLE STATUS</h3>
-          <p>{admin ? 'Live table status for the selected date and time range' : 'Choose a green table to continue'}</p>
+          <p>{admin ? 'Live table status for the selected date and shift' : 'Choose a green table to continue'}</p>
+          {shiftDescription && <p className="floor-map-shift">Serving shift: {shiftDescription}</p>}
         </div>
         <div className="floor-map-legend" aria-label="Table status legend">
           <span><i className="free" />Free</span>

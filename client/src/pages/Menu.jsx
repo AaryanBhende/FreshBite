@@ -1,3 +1,4 @@
+import AssetIcon from '../components/AssetIcon.jsx';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { GoogleMap, Marker, useLoadScript } from '@react-google-maps/api';
@@ -6,7 +7,8 @@ import { AuthContext } from '../context/AuthContext';
 import AuthModal from './AuthModal';
 import PromoAnnouncements from '../components/PromoAnnouncements';
 import ReservationFloorMap from '../components/ReservationFloorMap';
-import { formatReservationRange, formatReservationSlot, getReservationRange, RESERVATION_TIME_SLOTS } from '../utils/reservationSlots';
+import { evaluateMultiTableMinimums, formatShiftDescription, getRecommendedTables, RESERVATION_SHIFT_LIST } from '../utils/reservationSlots';
+import { readJsonResponse } from '../utils/readJsonResponse';
 import '../assets/style/menu.css';
 
 const defaultCenter = { lat: 15.268023, lng: 73.967102 };
@@ -59,11 +61,7 @@ const getDefaultReservationDate = () => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
-const getDefaultReservationSlot = () => {
-  const now = new Date();
-  const nextHour = now.getHours() + (now.getMinutes() > 0 ? 1 : 0);
-  return RESERVATION_TIME_SLOTS.find((slot) => slot >= `${String(nextHour).padStart(2, '0')}:00`) || RESERVATION_TIME_SLOTS[0];
-};
+const getDefaultReservationShift = () => (new Date().getHours() >= 16 ? 'dinner' : 'lunch');
 
 export default function Menu() {
   useEffect(() => {
@@ -90,12 +88,15 @@ export default function Menu() {
   const [itemMeta, setItemMeta] = useState({ price: 0, category: 'None' });
   const [formFeedback, setFormFeedback] = useState('');
   const [orderType, setOrderType] = useState('Dine In');
+  const [takeoutPaymentMethod, setTakeoutPaymentMethod] = useState('');
+  const [deliveryPaymentMethod, setDeliveryPaymentMethod] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryCoordinates, setDeliveryCoordinates] = useState(defaultCenter);
   const [tipPercent, setTipPercent] = useState(0);
   const [isGeocoding, setIsGeocoding] = useState(false);
   const [geocodingError, setGeocodingError] = useState('');
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [showCartModal, setShowCartModal] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [guestOrderConfirmations, setGuestOrderConfirmations] = useState(readGuestOrderConfirmations);
@@ -119,13 +120,17 @@ export default function Menu() {
   const [dineInMode, setDineInMode] = useState('');
   const [seatedTableId, setSeatedTableId] = useState('');
   const [reservationDate, setReservationDate] = useState(getDefaultReservationDate);
-  const [reservationSlot, setReservationSlot] = useState(getDefaultReservationSlot);
-  const [reservationDuration, setReservationDuration] = useState(1);
+  const [reservationShift, setReservationShift] = useState(getDefaultReservationShift);
   const [reservationGuests, setReservationGuests] = useState(1);
   const [guestReservationName, setGuestReservationName] = useState('');
   const [guestReservationEmail, setGuestReservationEmail] = useState('');
   const [selectedReservationTables, setSelectedReservationTables] = useState([]);
   const reservationMaxGuests = selectedReservationTables.reduce((sum, table) => sum + Number(table.capacity || 0), 0);
+  const reservationMinimumEvaluation = evaluateMultiTableMinimums(selectedReservationTables, Number(reservationGuests));
+  const reservationMinimumGuests = reservationMinimumEvaluation.min_guests_required;
+  const reservationBelowMinimum = selectedReservationTables.length > 0
+    && Number(reservationGuests) <= reservationMaxGuests && !reservationMinimumEvaluation.valid;
+  const reservationRecommendedTables = getRecommendedTables(availableTables, Number(reservationGuests));
   const [loadingDineTables, setLoadingDineTables] = useState(false);
   const [dineInFeedback, setDineInFeedback] = useState('');
   const formRef = useRef(null);
@@ -137,9 +142,24 @@ export default function Menu() {
 
   const [picks, setPicks] = useState([]);
   const [picksOpen, setPicksOpen] = useState(false);
-  const [bump, setBump] = useState(0);
   const [activePickId, setActivePickId] = useState(null);
   const totalPicks = picks.reduce((sum, p) => sum + p.count, 0);
+  const cartCount = cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+
+  //CART
+  useEffect(() => {
+    if (!showCartModal) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setShowCartModal(false);
+    };
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [showCartModal]);
 
   useEffect(() => {
     try {
@@ -157,35 +177,41 @@ export default function Menu() {
     item.id !== exceptId && item.title.trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase()
   );
 
-  const addToPicks = (item) => {
-    if (findCartDuplicate(item.title)) {
-      setDuplicateDish(item.title);
-      return;
-    }
-    setPicks((prev) => {
-      const exists = prev.find((p) => p.id === item.id);
-      if (exists) {
-        return prev.map((p) => (p.id === item.id ? { ...p, count: p.count + 1 } : p));
+  const addItemToCart = (item) => {
+    setCart((current) => {
+      const existing = current.find((cartItem) =>
+        cartItem.title.trim().toLocaleLowerCase() === item.title.trim().toLocaleLowerCase()
+      );
+      if (existing) {
+        return current.map((cartItem) =>
+          cartItem.id === existing.id
+            ? { ...cartItem, quantity: Number(cartItem.quantity || 0) + 1 }
+            : cartItem
+        );
       }
       return [
-        ...prev,
+        ...current,
         {
-          id: item.id,
-          menu_item_id: item.id,
+          id: `cart-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
           title: item.title,
+          category: item.category || 'None',
           price: Number(item.price),
-          category: item.category,
-          count: 1,
+          quantity: 1,
+          notes: '',
+          completed: 0,
+          menu_item_id: item.id,
         },
       ];
     });
-    setBump((b) => b + 1);
+  };
+
+  //add to cart
+  const addMenuItemToCart = (item) => {
+    addItemToCart(item);
   };
 
   const addRecommendedItem = (item) => {
-    const alreadyInOrder = findCartDuplicate(item.title);
-    addToPicks(item);
-    if (!alreadyInOrder) openPicks();
+    addMenuItemToCart(item);
   };
 
   const removePick = (id) => {
@@ -202,9 +228,29 @@ export default function Menu() {
     setActivePickId(pick.id);
   };
 
+  //cart modal
   const openPicks = () => {
     setPicksOpen(true);
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setShowCartModal(true);
+  };
+
+  const updateCartQuantity = (id, change) => {
+    setCart((current) => current.flatMap((item) => {
+      if (item.id !== id) return [item];
+      const nextQuantity = Number(item.quantity || 0) + change;
+      return nextQuantity > 0 ? [{ ...item, quantity: nextQuantity }] : [];
+    }));
+  };
+
+  const updateCartNotes = (id, notes) => {
+    setCart((current) => current.map((item) =>
+      item.id === id ? { ...item, notes } : item
+    ));
+  };
+
+  const addQuickAddOn = (item) => {
+    if (!item?.is_available) return;
+    addItemToCart(item);
   };
 
   const syncRecScrollBtns = () => {
@@ -427,13 +473,13 @@ export default function Menu() {
   }, [showDineSeatingModal]);
 
   useEffect(() => {
-    if (!showDineReservationModal || !reservationDate || !reservationSlot) return undefined;
+    if (!showDineReservationModal || !reservationDate || !reservationShift) return undefined;
     let cancelled = false;
     let firstLoad = true;
     setLoadingDineTables(true);
     const loadTables = async () => {
       try {
-        const query = new URLSearchParams({ date: reservationDate, time_slot: reservationSlot, duration_hours: String(reservationDuration) });
+        const query = new URLSearchParams({ date: reservationDate, shift: reservationShift });
         const response = await fetch(`/api/tables/availability?${query}`);
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Could not load table availability.');
@@ -457,10 +503,12 @@ export default function Menu() {
     loadTables();
     const timer = setInterval(loadTables, 15000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [showDineReservationModal, reservationDate, reservationSlot, reservationDuration]);
+  }, [showDineReservationModal, reservationDate, reservationShift]);
 
   const handleOrderTypeChange = (type) => {
     setOrderType(type);
+    setTakeoutPaymentMethod('');
+    setDeliveryPaymentMethod('');
     if (type === 'Dine In') {
       setDineInFeedback('');
       setShowDineSeatingModal(true);
@@ -472,7 +520,7 @@ export default function Menu() {
     }
   };
 
-  const handlePlaceOrderClick = async ({ asGuest = false } = {}) => {
+  const handlePlaceOrderClick = async ({ asGuest = false, selectedTables = null } = {}) => {
     if (cart.length === 0) return;
     if ((!user || !token) && orderType === 'Dine In' && !asGuest && !guestDineInCheckout) {
       setShowGuestCheckoutChoice(true);
@@ -482,7 +530,7 @@ export default function Menu() {
       setShowAuthModal(true);
       return;
     }
-    if (orderType === 'Dine In' && !dineInTables.length) {
+    if (orderType === 'Dine In' && !(selectedTables?.length || dineInTables.length)) {
       setDineInFeedback('');
       setShowDineSeatingModal(true);
       return;
@@ -517,6 +565,8 @@ export default function Menu() {
   }, [resumeOrderAfterAuth, user, token]);
 
   const executeOrderPlacement = async () => {
+    if (orderType === 'Takeout' && !takeoutPaymentMethod) return;
+    if (orderType === 'Delivery' && !deliveryPaymentMethod) return;
     const isGuestOrder = !(user && token) || guestDineInCheckout;
     setShowConfirmModal(false);
     setIsPlacingOrder(true);
@@ -533,8 +583,7 @@ export default function Menu() {
             guest_name: guestName,
             guest_email: guestEmail,
             reservation_date: reservationDate,
-            time_slot: reservationSlot,
-            duration_hours: reservationDuration,
+            shift: reservationShift,
             party_size: reservationGuests,
             special_requests: 'Dine-in order',
             table_ids: dineInTables.map((table) => Number(table.id)),
@@ -572,10 +621,15 @@ export default function Menu() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(user && token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ items: payload, promo_code: promotion?.code || '',
+          payment_method: orderType === 'Takeout'
+            ? takeoutPaymentMethod
+            : orderType === 'Delivery'
+              ? deliveryPaymentMethod
+              : undefined,
           delivery_fee: deliveryFee, tip_percent: orderType === 'Delivery' ? tipPercent : 0,
           tip_amount: orderType === 'Delivery' ? tipAmount : 0 }),
       });
-      const result = await res.json();
+      const result = await readJsonResponse(res);
       if (!res.ok) throw new Error(result.error || 'Order could not be placed. Please try again.');
       setPromotion(null);
       setPromotionCode('');
@@ -585,6 +639,8 @@ export default function Menu() {
       setDineInTables([]);
       setSelectedReservationTables([]);
       setGuestDineInCheckout(false);
+      setTakeoutPaymentMethod('');
+      setDeliveryPaymentMethod('');
       localStorage.removeItem('freshbite_cart');
       setLastOrderId(isGuestOrder ? null : groupOrderId);
       if (isGuestOrder) {
@@ -767,7 +823,7 @@ export default function Menu() {
           <h2>Browse Dishes</h2>
           <ProductGrid
             items={filteredMenu}
-            onSelectDish={addToPicks}
+            onSelectDish={addMenuItemToCart}
             onReviewSubmitted={fetchMenuItems}
           />
         </section>
@@ -1037,18 +1093,207 @@ export default function Menu() {
         </aside>
       </section>
 
-      {picks.length > 0 && (
+      {(cartCount > 0 || picks.length > 0) && (
         <button
           type="button"
           className="picks-bubble"
-          aria-label={`${totalPicks} selected items. View selection`}
+          aria-label={`${cartCount > 0 ? `${cartCount} cart items` : `${totalPicks} selected items`}. Open cart`}
           onClick={openPicks}
         >
-          <span aria-hidden="true">🍽️</span>
-          <span key={bump} className="picks-badge">
-            {totalPicks}
+          <span aria-hidden="true">🛒</span>
+          <span key={cartCount} className="picks-badge">
+            {cartCount || totalPicks}
           </span>
         </button>
+      )}
+
+      {showCartModal && (
+        <div className="cart-modal-backdrop" onClick={() => setShowCartModal(false)}>
+          <section
+            className="cart-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cart-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="cart-modal-header">
+              <div>
+                <p className="cart-modal-eyebrow">FreshBite order</p>
+                <h2 id="cart-modal-title">Your Cart</h2>
+              </div>
+              <button
+                type="button"
+                className="cart-modal-close"
+                aria-label="Close cart"
+                onClick={() => setShowCartModal(false)}
+              >
+                ×
+              </button>
+            </header>
+
+            <div className="cart-savings-banner" role="status">
+              <span aria-hidden="true">✦</span>
+              <p><strong>Fresh savings</strong> Apply a promo code below to reduce your food total.</p>
+            </div>
+
+            <div className="cart-modal-scroll">
+              <div className="cart-items-section">
+                <div className="cart-section-heading">
+                  <h3>{cart.length ? `${cartCount} item${cartCount === 1 ? '' : 's'} in your cart` : 'Your cart is empty'}</h3>
+                  <span>{cart.length ? 'Review and customize' : 'Add a dish from the menu'}</span>
+                </div>
+                {cart.length === 0 ? (
+                  <p className="cart-empty-state">Choose a dish from the menu to begin your FreshBite order.</p>
+                ) : (
+                  <div className="cart-items-list">
+                    {cart.map((item) => (
+                      <article className="cart-item-card" key={item.id}>
+                        <div className="cart-item-top">
+                          <div>
+                            <span className="category-tag">{item.category}</span>
+                            <h4>{item.title}</h4>
+                            <p>₹{Number(item.price).toFixed(2)} each</p>
+                          </div>
+                          <strong>₹{(Number(item.price) * Number(item.quantity)).toFixed(2)}</strong>
+                        </div>
+                        <div className="cart-item-bottom">
+                          <div className="cart-stepper" aria-label={`Quantity for ${item.title}`}>
+                            <button type="button" aria-label={`Decrease ${item.title}`} onClick={() => updateCartQuantity(item.id, -1)}>&minus;</button>
+                            <span aria-live="polite">{item.quantity}</span>
+                            <button type="button" aria-label={`Increase ${item.title}`} onClick={() => updateCartQuantity(item.id, 1)}>+</button>
+                          </div>
+                          <details className="cart-customize">
+                            <summary>Customize / notes</summary>
+                            <label htmlFor={`cart-notes-${item.id}`}>Cooking or customization notes</label>
+                            <textarea
+                              id={`cart-notes-${item.id}`}
+                              rows="2"
+                              value={item.notes || ''}
+                              placeholder="e.g. No onions, mild spice..."
+                              onChange={(event) => updateCartNotes(item.id, event.target.value)}
+                            />
+                          </details>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {menuItems.length > 0 && (
+                <section className="cart-addons-section" aria-labelledby="cart-addons-title">
+                  <div className="cart-section-heading">
+                    <h3 id="cart-addons-title">Complete Your Meal</h3>
+                    <span>Quick add extras</span>
+                  </div>
+                  <div className="cart-addons-strip">
+                    {menuItems.slice(0, 10).map((item) => (
+                      <article className="cart-addon-card" key={item.id}>
+                        <div>
+                          <span>{item.category}</span>
+                          <h4>{item.title}</h4>
+                          <strong>₹{Number(item.price).toFixed(2)}</strong>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Add ${item.title}`}
+                          disabled={!item.is_available}
+                          onClick={() => addQuickAddOn(item)}
+                        >
+                          +
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <section className="cart-checkout-section">
+                <div className="cart-section-heading">
+                  <h3>Order Details</h3>
+                  <span>Choose how you want it</span>
+                </div>
+                <div className="cart-order-types">
+                  {['Dine In', 'Takeout', 'Delivery'].map((type) => (
+                    <button
+                      type="button"
+                      key={type}
+                      className={orderType === type ? 'active' : ''}
+                      onClick={() => handleOrderTypeChange(type)}
+                    >
+                      {type}
+                    </button>
+                  ))}
+                </div>
+                {orderType === 'Delivery' && (
+                  <div className="cart-delivery-details">
+                    <p>{deliveryAddress || 'Set your delivery address before checkout.'}</p>
+                    <button type="button" onClick={() => setShowLocationModal(true)}>
+                      {deliveryAddress ? 'Edit address' : 'Add address'}
+                    </button>
+                  </div>
+                )}
+                {orderType === 'Dine In' && dineInTables.length > 0 && (
+                  <p className="cart-table-details">
+                    Table{dineInTables.length > 1 ? 's' : ''}: {dineInTables.map((table) => `${table.zone} ${table.table_number}`).join(', ')}
+                  </p>
+                )}
+                {orderType === 'Delivery' && (
+                  <>
+                    <div className="delivery-charge-row"><span>Delivery distance</span><strong>{deliveryDistanceKm.toFixed(1)} km</strong></div>
+                    <div className="delivery-charge-row"><span>Delivery fee</span><strong>₹{deliveryFee.toFixed(2)}</strong></div>
+                    <fieldset className="delivery-tip-options">
+                      <legend>Tip your delivery driver</legend>
+                      <p>Your full tip goes to your driver.</p>
+                      <div>{[0, 10, 20].map((percent) => (
+                        <label key={percent} className={tipPercent === percent ? 'selected' : ''}>
+                          <input type="radio" name="cart-delivery-tip" value={percent} checked={tipPercent === percent} onChange={() => setTipPercent(percent)} />
+                          <span>{percent === 0 ? 'None' : `${percent}%`}</span>
+                          {percent > 0 && <small>₹{(totalBill * percent / 100).toFixed(2)}</small>}
+                        </label>
+                      ))}</div>
+                    </fieldset>
+                  </>
+                )}
+                <div className="promotion-checkout">
+                  <label htmlFor="cart-promotion-code">Promotion code</label>
+                  <div className="promotion-input-row">
+                    <input id="cart-promotion-code" value={promotionCode} onChange={(event) => { setPromotionCode(event.target.value); setPromotion(null); }} placeholder="Enter code" />
+                    <button type="button" className="btn-secondary" onClick={applyPromotion} disabled={!promotionCode.trim()}>Apply</button>
+                  </div>
+                  {promotionMessage && !promotion && <p className="promotion-feedback error" role="status">{promotionMessage}</p>}
+                  {promotion && (
+                    <div className="promotion-summary-card" role="status">
+                      <p className="promotion-feedback success">{promotionMessage}</p>
+                      <p className="promotion-discount"><span>Discount</span><strong>−₹{promotion.discount.toFixed(2)}</strong></p>
+                      <p className="promotion-total"><span>Total after discount</span><strong>₹{promotion.total.toFixed(2)}</strong></p>
+                    </div>
+                  )}
+                </div>
+                <div className="checkout-charge-summary" aria-live="polite">
+                  <p><span>Food total{promotion ? ' after discount' : ''}</span><strong>₹{discountedFoodTotal.toFixed(2)}</strong></p>
+                  {orderType === 'Delivery' && <>
+                    <p><span>Delivery fee</span><strong>₹{deliveryFee.toFixed(2)}</strong></p>
+                    <p><span>Driver tip</span><strong>₹{tipAmount.toFixed(2)}</strong></p>
+                  </>}
+                  <p className="checkout-charge-total"><span>Total</span><strong>₹{payableTotal.toFixed(2)}</strong></p>
+                </div>
+              </section>
+            </div>
+
+            <footer className="cart-modal-footer">
+              
+              <button
+                type="button"
+                className="cart-place-order"
+                onClick={handlePlaceOrderClick}
+                disabled={isPlacingOrder || cart.length === 0}
+              >
+                {isPlacingOrder ? 'Placing Order...' : 'Place Order'}
+              </button>
+            </footer>
+          </section>
+        </div>
       )}
 
       {duplicateDish && (
@@ -1060,7 +1305,7 @@ export default function Menu() {
               <button className="btn-primary" onClick={() => {
                 const existing = findCartDuplicate(duplicateDish);
                 setDuplicateDish('');
-                (existing && document.getElementById(`summary-${existing.id}`) || summaryRef.current)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (existing) setShowCartModal(true);
               }}>Go to Order Summary</button>
               <button className="btn-secondary" onClick={() => setDuplicateDish('')}>Close</button>
             </div>
@@ -1121,7 +1366,7 @@ export default function Menu() {
                   setDineInMode('seated');
                   setShowDineSeatingModal(false);
                   setDineInFeedback('');
-                  if (guestDineInCheckout) setShowConfirmModal(true);
+                  handlePlaceOrderClick({ selectedTables: [table] });
                 }}
               >
                 Use this table
@@ -1171,23 +1416,22 @@ export default function Menu() {
                 />
               </label>
               <label>
-                Hourly time slot
-                <select value={reservationSlot} onChange={(event) => { setReservationSlot(event.target.value); setSelectedReservationTables([]); setReservationDuration(1); }}>
-                  {RESERVATION_TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{formatReservationSlot(slot)}</option>)}
+                Serving shift
+                <select value={reservationShift} onChange={(event) => { setReservationShift(event.target.value); setSelectedReservationTables([]); }}>
+                  {RESERVATION_SHIFT_LIST.map((shift) => <option key={shift.code} value={shift.code}>{shift.name} · {shift.label}</option>)}
                 </select>
               </label>
-              <label>Duration (hours)<select value={reservationDuration} onChange={(event) => setReservationDuration(Number(event.target.value))}>{[1, 2, 3, 4].filter((hours) => Number(reservationSlot.slice(0, 2)) + hours <= 22).map((hours) => <option key={hours} value={hours}>{hours}</option>)}</select></label>
-              <p>Selected time: {formatReservationRange(reservationSlot, getReservationRange(reservationSlot, reservationDuration).end)}</p>
+              <p>Selected shift: {formatShiftDescription(reservationShift) || 'Choose a shift'}</p>
               {selectedReservationTables.length > 0 && (
                 <label>
                   Guests · {selectedReservationTables.map((table) => `${table.zone} ${table.table_number}`).join(', ')} (maximum {reservationMaxGuests} seats)
                   <input
                     type="number"
-                    min="1"
+                    min={reservationMinimumGuests}
                     max={reservationMaxGuests}
                     value={reservationGuests}
-                    onChange={(event) => setReservationGuests(event.target.value === '' ? '' : Math.min(Number(event.target.value), reservationMaxGuests))}
-                    onBlur={() => setReservationGuests((current) => Math.min(Number(current) || 1, reservationMaxGuests))}
+                    onChange={(event) => setReservationGuests(event.target.value === '' ? '' : Math.max(1, Math.min(Number(event.target.value), reservationMaxGuests)))}
+                    onBlur={() => setReservationGuests((current) => Math.max(1, Math.min(Number(current) || 1, reservationMaxGuests)))}
                   />
                 </label>
               )}
@@ -1195,7 +1439,10 @@ export default function Menu() {
             {loadingDineTables ? <p role="status">Loading table availability…</p> : (
               <ReservationFloorMap
                 tables={availableTables}
+                shift={reservationShift}
                 selectedIds={selectedReservationTables.map((table) => Number(table.id))}
+                recommendedIds={reservationBelowMinimum ? reservationRecommendedTables.map((table) => Number(table.id)) : []}
+                belowMinimumIds={reservationBelowMinimum ? reservationMinimumEvaluation.below_minimum_table_ids.map(Number) : []}
                 onSelect={(table) => setSelectedReservationTables((current) => {
                   const next = current.some((item) => Number(item.id) === Number(table.id))
                     ? current.filter((item) => Number(item.id) !== Number(table.id)) : [...current, table];
@@ -1205,12 +1452,21 @@ export default function Menu() {
                 })}
               />
             )}
+            {reservationBelowMinimum && <div className="reservation-minimum-banner" role="alert">
+              <p>Guests cannot be allocated to meet every selected table’s minimum. Choose a recommended free table, or adjust guests, shift, or date.</p>
+              {reservationMinimumEvaluation.table_minimum_shortfalls.map((detail) => {
+                const table = selectedReservationTables.find((item) => Number(item.id) === Number(detail.table_id));
+                return <p key={detail.table_id}>{table ? `${table.zone} ${table.table_number}` : `Table ${detail.table_id}`}: {detail.assigned_guests} guests assigned; needs {detail.min_guests_required} (short by {detail.shortfall}).</p>;
+              })}
+              {reservationRecommendedTables.map((table) => <button type="button" key={table.id} onClick={() => setSelectedReservationTables([table])}>Use {table.zone} {table.table_number} · {table.capacity} seats</button>)}
+              {!reservationRecommendedTables.length && <span>No suitable free tables are available for this party size.</span>}
+            </div>}
             {dineInFeedback && <p className="dine-seating-feedback" role="alert">{dineInFeedback}</p>}
             <div className="modal-actions">
               <button
                 type="button"
                 className="btn-primary"
-                disabled={!selectedReservationTables.length || !reservationGuests || reservationGuests < 1 || reservationGuests > reservationMaxGuests || loadingDineTables}
+                disabled={!selectedReservationTables.length || !reservationGuests || !reservationMinimumEvaluation.valid || reservationGuests > reservationMaxGuests || loadingDineTables}
                 onClick={() => {
                   if (!user && (!guestReservationName.trim() || !guestReservationEmail.trim())) {
                     setDineInFeedback('Enter your name and email to reserve a table as a guest.');
@@ -1240,22 +1496,26 @@ export default function Menu() {
             <div className="form-group location-address-group">
               <label htmlFor="addressInput">Street Address/Landmark:</label>
               <div className="address-input-row">
-                <textarea
+                <input
                   id="addressInput"
-                  rows="2"
+                  type="text"
                   className="address-input"
-                  placeholder="e.g. Margao, Goa"
+                  placeholder="e.g. Margao, Goa (press Enter to search)"
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      searchAddressCoordinates(deliveryAddress);
+                    }
+                  }}
                 />
-                <button
-                  type="button"
-                  className="btn-secondary btn-find-map"
-                  onClick={() => searchAddressCoordinates(deliveryAddress)}
-                  disabled={isGeocoding}
-                >
-                  {isGeocoding ? 'Locating...' : 'Find on Map'}
-                </button>
+                <span className="address-search-icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                </span>
               </div>
               {geocodingError && <span className="geocoding-error">{geocodingError}</span>}
             </div>
@@ -1327,11 +1587,60 @@ export default function Menu() {
             {orderType === 'Dine In' && dineInTables.length > 0 && (
               <p className="confirm-address">
                 <strong>Table{dineInTables.length > 1 ? 's' : ''}:</strong> {dineInTables.map((table) => `${table.zone} ${table.table_number}`).join(', ')} · {dineInTables.reduce((sum, table) => sum + Number(table.capacity || 0), 0)} seats
-                {dineInMode === 'reserve' && <> · {reservationGuests} guest{Number(reservationGuests) === 1 ? '' : 's'} · {reservationDate} · {formatReservationRange(reservationSlot, getReservationRange(reservationSlot, reservationDuration).end)}</>}
+                {dineInMode === 'reserve' && <> · {reservationGuests} guest{Number(reservationGuests) === 1 ? '' : 's'} · {reservationDate} · {formatShiftDescription(reservationShift) || 'Shift unavailable'}</>}
               </p>
             )}
+            {orderType === 'Takeout' && (
+              <fieldset className="takeout-payment-choice">
+                <legend>Choose payment</legend>
+                <p>Choose how this takeout order will be paid.</p>
+                <div>
+                  <button
+                    type="button"
+                    className={takeoutPaymentMethod === 'online' ? 'selected' : ''}
+                    onClick={() => setTakeoutPaymentMethod('online')}
+                  >
+                    Pay Online
+                  </button>
+                  <button
+                    type="button"
+                    className={takeoutPaymentMethod === 'cod' ? 'selected' : ''}
+                    onClick={() => setTakeoutPaymentMethod('cod')}
+                  >
+                    Cash on Delivery
+                  </button>
+                </div>
+              </fieldset>
+            )}
+            {orderType === 'Delivery' && (
+              <fieldset className="takeout-payment-choice">
+                <legend>Choose payment</legend>
+                <p>Choose how this delivery order will be paid.</p>
+                <div>
+                  <button
+                    type="button"
+                    className={deliveryPaymentMethod === 'online' ? 'selected' : ''}
+                    onClick={() => setDeliveryPaymentMethod('online')}
+                  >
+                    Pay Online
+                  </button>
+                  <button
+                    type="button"
+                    className={deliveryPaymentMethod === 'cod' ? 'selected' : ''}
+                    onClick={() => setDeliveryPaymentMethod('cod')}
+                  >
+                    Cash on Delivery
+                  </button>
+                </div>
+              </fieldset>
+            )}
             <div className="modal-actions">
-              <button className="btn-primary" onClick={executeOrderPlacement}>
+              <button
+                className="btn-primary"
+                onClick={executeOrderPlacement}
+                disabled={(orderType === 'Takeout' && !takeoutPaymentMethod)
+                  || (orderType === 'Delivery' && !deliveryPaymentMethod)}
+              >
                 Yes, Place Order
               </button>
               <button className="btn-secondary" onClick={() => setShowConfirmModal(false)}>
@@ -1354,10 +1663,10 @@ export default function Menu() {
                   to={`/track/${lastOrderId}`}
                   onClick={() => setShowSuccessModal(false)}
                 >
-                  📍 Track My Order
+                  <AssetIcon name="location" /> Track My Order
                 </Link>
               )}
-              <button className="btn-secondary" onClick={() => setShowSuccessModal(false)}>
+              <button className="btn-secondary" onClick={() => { setShowSuccessModal(false); setShowCartModal(false); }}>
                 Continue Ordering
               </button>
             </div>

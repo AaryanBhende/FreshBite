@@ -1,5 +1,7 @@
+import AssetIcon from './AssetIcon.jsx';
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import { AuthContext } from '../context/AuthContext';
+import starIcon from '../assets/icons/star.svg';
 import '../assets/style/menu.css';
 
 const hasValue = (v) => v !== null && v !== undefined && v !== '';
@@ -13,7 +15,7 @@ export default function ProductCard({
   onClose,
   expanded = false,
   onReviewSubmitted,
-  actionLabel = '+Add to Order',
+  actionLabel = 'Add to Cart',
 }) {
   const { user, token } = useContext(AuthContext);
   const tags = dish.category ? dish.category.split(',').map((tag) => tag.trim()) : ['None'];
@@ -27,7 +29,13 @@ export default function ProductCard({
   const [hasMoreReviews, setHasMoreReviews] = useState(false);
   const [reviewPage, setReviewPage] = useState(1);
   const [reviewCount, setReviewCount] = useState(0);
-  const [showWriteReview, setShowWriteReview] = useState(false);
+  const [ratingSummary, setRatingSummary] = useState({
+    avgRating: Number(dish.avg_rating) || 0,
+    reviewCount: Number(dish.review_count) || 0,
+  });
+  const [reviewEligibility, setReviewEligibility] = useState(null);
+  const [loadingReviewEligibility, setLoadingReviewEligibility] = useState(false);
+  const [reviewEligibilityError, setReviewEligibilityError] = useState('');
   const [newRating, setNewRating] = useState(5);
   const [newComment, setNewComment] = useState('');
   const [selectedTags, setSelectedTags] = useState([]);
@@ -38,6 +46,7 @@ export default function ProductCard({
   const reviewRequestInFlight = useRef(false);
   const reviewRequestController = useRef(null);
   const reviewRequestSequence = useRef(0);
+  const eligibilityRequestController = useRef(null);
 
   const nutrition = [
     { label: 'Calories', value: dish.calories, unit: 'kcal' },
@@ -59,6 +68,48 @@ export default function ProductCard({
       fetchReviews({ page: 1, append: false });
     }
   }, [expanded, dish?.id]);
+
+  useEffect(() => {
+    setRatingSummary({
+      avgRating: Number(dish.avg_rating) || 0,
+      reviewCount: Number(dish.review_count) || 0,
+    });
+  }, [dish.avg_rating, dish.review_count]);
+
+  useEffect(() => {
+    eligibilityRequestController.current?.abort();
+    setReviewEligibility(null);
+    setReviewEligibilityError('');
+
+    if (!expanded || !dish?.id || !user || !token) {
+      setLoadingReviewEligibility(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    eligibilityRequestController.current = controller;
+    setLoadingReviewEligibility(true);
+    fetch(`/api/ratings/item/${dish.id}/eligibility`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to check review eligibility.');
+        setReviewEligibility(Boolean(data.eligible));
+      })
+      .catch((err) => {
+        if (err.name !== 'AbortError') setReviewEligibilityError(err.message);
+      })
+      .finally(() => {
+        if (eligibilityRequestController.current === controller) {
+          eligibilityRequestController.current = null;
+          setLoadingReviewEligibility(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [expanded, dish?.id, user, token]);
 
   const fetchReviews = async ({ page = 1, append = false } = {}) => {
     if (!dish?.id || (append && reviewRequestInFlight.current)) return;
@@ -88,6 +139,10 @@ export default function ProductCard({
         });
         const pagination = data.pagination || {};
         setReviewCount(Number(data.review_count ?? pagination.total ?? pageReviews.length));
+        setRatingSummary({
+          avgRating: Number(data.avg_rating) || 0,
+          reviewCount: Number(data.review_count ?? pagination.total ?? pageReviews.length),
+        });
         setHasMoreReviews(Boolean(pagination.hasMore));
         setReviewPage(page);
       }
@@ -148,7 +203,6 @@ export default function ProductCard({
         setReviewMsg({ msg: 'Thank you! Your review has been published.', type: 'success' });
         setNewComment('');
         setSelectedTags([]);
-        setShowWriteReview(false);
         fetchReviews({ page: 1, append: false });
         if (onReviewSubmitted) onReviewSubmitted();
       }
@@ -160,8 +214,8 @@ export default function ProductCard({
   };
 
   // Parse rating values from dish (populated from GET /api/menu aggregation)
-  const avgRatingNum = Number(dish.avg_rating) || 0;
-  const reviewCountNum = Number(dish.review_count) || 0;
+  const avgRatingNum = ratingSummary.avgRating;
+  const reviewCountNum = ratingSummary.reviewCount;
 
   return (
     <article
@@ -227,7 +281,7 @@ export default function ProductCard({
           </div>
         </div>
 
-        {/* ── FR-3.2 Aggregation Rating Badge directly on card ── */}
+        {/* -- FR-3.2 Aggregation Rating Badge directly on card -- */}
         <div
           className={`card-rating-badge ${reviewCountNum === 0 ? 'no-reviews' : ''}`}
           onClick={canExpand ? () => onExpand(dish) : undefined}
@@ -239,7 +293,7 @@ export default function ProductCard({
               : 'Be the first to review this dish!'
           }
         >
-          <span className="rating-star-icon">★</span>
+          <span className="rating-star-icon"><img src={starIcon} alt="" className="star-icon" /></span>
           <span>{reviewCountNum > 0 ? avgRatingNum.toFixed(1) : 'New'}</span>
           <span className="rating-count-text">
             ({reviewCountNum} {reviewCountNum === 1 ? 'review' : 'reviews'})
@@ -265,22 +319,25 @@ export default function ProductCard({
           </div>
         )}
 
-        {/* ── Reviews & Customer Feedback in Expanded View ── */}
+        {/* -- Reviews & Customer Feedback in Expanded View -- */}
         {expanded && (
           <div className="dish-reviews-section">
             <div className="dish-reviews-header">
               <h4>Customer Reviews ({reviewCount})</h4>
-              <button
-                type="button"
-                className="btn-secondary write-review-toggle"
-                onClick={() => setShowWriteReview(!showWriteReview)}
-              >
-                {showWriteReview ? 'Close Review Form' : '★ Write a Review'}
-              </button>
             </div>
 
+            {!user || !token ? (
+              <p className="review-eligibility-message">Sign in to leave a review.</p>
+            ) : loadingReviewEligibility ? (
+              <p className="review-eligibility-message" role="status">Checking review eligibility…</p>
+            ) : reviewEligibilityError ? (
+              <p className="review-eligibility-message" role="alert">{reviewEligibilityError}</p>
+            ) : !reviewEligibility ? (
+              <p className="review-eligibility-message">Order this dish first to leave a review.</p>
+            ) : null}
+
             {/* Write Review Form */}
-            {showWriteReview && (
+            {user && token && reviewEligibility && (
               <form onSubmit={handleSubmitReview} className="write-review-form">
                 <h5>Leave your rating for {dish.title}</h5>
 
@@ -293,7 +350,7 @@ export default function ProductCard({
                       onClick={() => setNewRating(star)}
                       aria-label={`${star} Star`}
                     >
-                      ★
+                      <img src={starIcon} alt="" className="star-icon" />
                     </button>
                   ))}
                   <span className="star-rating-caption">
@@ -321,15 +378,8 @@ export default function ProductCard({
                 </div>
 
                 <div className="review-form-actions">
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => setShowWriteReview(false)}
-                  >
-                    Cancel
-                  </button>
                   <button type="submit" className="btn-primary" disabled={submittingReview}>
-                    {submittingReview ? 'Submitting…' : 'Post Review'}
+                    {submittingReview ? 'Submitting…' : 'Post'}
                   </button>
                 </div>
               </form>
@@ -345,17 +395,31 @@ export default function ProductCard({
               <p className="review-loading">Loading reviews…</p>
             ) : reviews.length === 0 ? (
               <p className="review-empty">
-                No reviews yet. Be the first to share your thoughts!
+                No reviews yet{user && token && reviewEligibility ? '. Be the first to share your thoughts!' : '.'}
               </p>
             ) : (
               <div className="dish-reviews-list" ref={reviewListRef}>
                 {reviews.map((r) => (
                   <div className="dish-review-item" key={r.id}>
                     <div className="review-item-top">
-                      <span className="review-author">{r.author_name}</span>
-                      <span className="review-stars">
-                        {'★'.repeat(r.rating)}
-                        {'☆'.repeat(5 - r.rating)}
+                      <span className="review-author-line">
+                        <span className="review-author">{r.author_name}</span>
+                        {Boolean(r.verified_buyer) && <span className="verified-buyer-badge">Verified Buyer</span>}
+                      </span>
+                      <span className="review-stars" aria-label={`${r.rating} out of 5 stars`}>
+                        {Array.from({ length: r.rating }, (_, i) => (
+                          <svg
+                            key={'filled-' + i}
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            className="review-star-filled"
+                          >
+                            <path d="M12 2.2l2.95 6.08 6.71.95-4.88 4.7 1.18 6.67L12 17.42 6.04 20.6l1.18-6.67-4.88-4.7 6.71-.95L12 2.2z" />
+                          </svg>
+                        ))}
+                        {Array.from({ length: 5 - r.rating }, (_, i) => (
+                          <AssetIcon key={'empty-' + i} name="star" className="asset-icon-muted" />
+                        ))}
                       </span>
                     </div>
                     {r.review_text && <p className="review-text">{r.review_text}</p>}

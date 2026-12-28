@@ -1,3 +1,4 @@
+import AssetIcon from '../components/AssetIcon.jsx';
 import { Fragment, useState, useEffect, useContext, useMemo } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Circle, GoogleMap, InfoWindow, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
@@ -141,7 +142,7 @@ function parseCoordinates(order) {
 /**
  * Customer-facing stages are derived by the backend from kitchen and delivery state.
  */
-const STEPS_DINE_TAKEOUT = [
+const STEPS_TAKEOUT = [
   {
     key: 'placed',
     label: 'Order Placed',
@@ -154,13 +155,13 @@ const STEPS_DINE_TAKEOUT = [
   },
   {
     key: 'ready',
-    label: 'Ready for Pickup',
-    description: 'Your order is ready! Come collect it at the counter.',
+    label: 'Ready for Pick up',
+    description: 'Your order is ready! Come collect it from the counter.',
   },
   {
     key: 'completed',
-    label: 'Completed',
-    description: 'Enjoy your meal! Thank you for dining with us.',
+    label: 'Paid & Completed',
+    description: 'Payment has been completed and your takeout order is closed.',
   },
 ];
 
@@ -176,14 +177,19 @@ const STEPS_DINE_IN = [
     description: 'Our kitchen is crafting your meal right now.',
   },
   {
-    key: 'meal_ready',
-    label: 'Your Meal is ready',
+    key: 'ready',
+    label: 'A Meal is Ready',
     description: 'Each dish will be served to you one at a time.',
   },
   {
+    key: 'served',
+    label: 'Meal Served',
+    description: 'All dishes have been served to your table.',
+  },
+  {
     key: 'completed',
-    label: 'Completed',
-    description: 'Delivered! Enjoy your meal. Thank you for ordering.',
+    label: 'Completed & Paid',
+    description: 'Payment has been completed. Thank you for dining with us!',
   },
 ];
 
@@ -200,8 +206,8 @@ const STEPS_DELIVERY = [
   },
   {
     key: 'ready',
-    label: 'Ready for Delivery',
-    description: 'Your order is ready. We are assigning a delivery driver.',
+    label: 'Ready for Pickup',
+    description: 'Your order is ready for the delivery handoff.',
   },
   {
     key: 'out_for_delivery',
@@ -209,16 +215,26 @@ const STEPS_DELIVERY = [
     description: 'Your order is on its way to you!',
   },
   {
-    key: 'completed',
+    key: 'awaiting_delivery_otp',
+    label: 'OTP Verification',
+    description: 'A 4-digit OTP was sent to your email for the driver to verify.',
+  },
+  {
+    key: 'delivered',
     label: 'Delivered',
-    description: 'Delivered! Enjoy your meal. Thank you for ordering.',
+    description: 'The order has been delivered and OTP verification is complete.',
+  },
+  {
+    key: 'completed',
+    label: 'Delivered & Completed',
+    description: 'Payment and delivery closure are complete.',
   },
 ];
 
 export default function OrderTracker() {
   const { orderId } = useParams();
   const navigate = useNavigate();
-  const { user, token } = useContext(AuthContext);
+  const { user, token, handleAuthFailure } = useContext(AuthContext);
 
   const [statusData, setStatusData] = useState(null);
   const [sequenceOrders, setSequenceOrders] = useState(null);
@@ -235,6 +251,13 @@ export default function OrderTracker() {
   const [deliveryOtpSending, setDeliveryOtpSending] = useState(false);
   const [deliveryOtpFeedback, setDeliveryOtpFeedback] = useState('');
   const [deliveryOtpError, setDeliveryOtpError] = useState('');
+  const [showRatingModal, setShowRatingModal] = useState(false);
+  const [deliveryRating, setDeliveryRating] = useState(0);
+  const [deliveryComment, setDeliveryComment] = useState('');
+  const [deliveryTipPercent, setDeliveryTipPercent] = useState(null);
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
+  const [ratingError, setRatingError] = useState('');
+  const [ratingSuccess, setRatingSuccess] = useState('');
 
   useEffect(() => {
     if (!user || !token) return;
@@ -279,6 +302,29 @@ export default function OrderTracker() {
   }, [sequenceOrders, statusData?.order_id, statusData?.created_at]);
   const isDelivery = String(statusData?.order_type || '').toLowerCase() === 'delivery';
   const isDineIn = String(statusData?.order_type || '').toLowerCase().replace(/[- ]/g, '') === 'dinein';
+  const isTakeout = String(statusData?.order_type || '').toLowerCase() === 'takeout';
+  const ratingDismissKey = `freshbite_delivery_rating_dismissed_${orderId}`;
+  const foodSubtotal = useMemo(() => {
+    const matchedOrder = Array.isArray(sequenceOrders)
+      ? sequenceOrders.find((order) => order.order_id === orderId)
+      : null;
+    const sourceItems = matchedOrder?.items || statusData?.items || [];
+    return sourceItems.reduce((sum, item) => {
+      if (item.is_cancelled) return sum;
+      const price = Number(item.price) || 0;
+      const qty = Number(item.quantity) || 1;
+      return sum + price * qty;
+    }, 0);
+  }, [sequenceOrders, orderId, statusData?.items]);
+  useEffect(() => {
+    if (!isDelivery || statusData?.delivery_status !== 'delivered' || statusData?.has_delivery_feedback !== false) {
+      return;
+    }
+    try {
+      if (localStorage.getItem(ratingDismissKey)) return;
+    } catch { /* ignore storage errors */ }
+    setShowRatingModal(true);
+  }, [isDelivery, statusData?.delivery_status, statusData?.has_delivery_feedback, ratingDismissKey]);
   useEffect(() => {
     if (!isDelivery || !['out_for_delivery', 'awaiting_delivery_otp'].includes(statusData?.stage)) {
       setTripStartedAt(null);
@@ -330,6 +376,59 @@ export default function OrderTracker() {
       setIssueError(submitError.message);
     } finally {
       setIssueSending(false);
+    }
+  };
+
+  const handleDismissRatingModal = () => {
+    try {
+      localStorage.setItem(ratingDismissKey, '1');
+    } catch { /* ignore storage errors */ }
+    setShowRatingModal(false);
+    setRatingError('');
+  };
+
+  const handleSubmitDeliveryRating = async (event) => {
+    event.preventDefault();
+    if (deliveryRating < 1 || deliveryRating > 5) {
+      setRatingError('Please select a rating from 1 to 5 stars.');
+      return;
+    }
+    setRatingSubmitting(true);
+    setRatingError('');
+    try {
+      const payload = {
+        rating: deliveryRating,
+        comment: deliveryComment.trim() || undefined,
+      };
+      if (!statusData?.has_checkout_tip) {
+        payload.tip_percent = deliveryTipPercent ?? 0;
+      }
+      const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/delivery-feedback`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      if (handleAuthFailure && handleAuthFailure(response)) return;
+      const data = await readJsonResponse(response);
+      if (response.status === 409) {
+        setStatusData((prev) => (prev ? { ...prev, has_delivery_feedback: true } : prev));
+        setRatingSuccess(data.error || 'Feedback has already been submitted for this delivery.');
+        setShowRatingModal(false);
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(data.error || 'Could not submit delivery feedback.');
+      }
+      setStatusData((prev) => (prev ? { ...prev, has_delivery_feedback: true } : prev));
+      setRatingSuccess('Thank you for rating your delivery!');
+      setShowRatingModal(false);
+    } catch (submitError) {
+      setRatingError(submitError.message || 'Could not submit delivery feedback.');
+    } finally {
+      setRatingSubmitting(false);
     }
   };
 
@@ -403,10 +502,15 @@ export default function OrderTracker() {
     ? STEPS_DELIVERY.map((step) => step.key === 'completed' && isDeliveryFailed
       ? { ...step, key: 'delivery_failed', label: 'Delivery Failed', icon: 'X', description: 'Our team has been notified that delivery could not be completed.' }
       : step)
-    : STEPS_DINE_TAKEOUT;
+    : STEPS_TAKEOUT;
 
   // Determine which step index is currently active
-  const activeIndex = steps.findIndex((step) => step.key === (statusData.stage === 'awaiting_delivery_otp' ? 'out_for_delivery' : statusData.stage));
+  const effectiveDineInStage = isDineIn
+    ? (statusData.stage === 'ready' && statusData.items?.length && statusData.items.every((item) => item.item_status === 'served')
+      ? 'served'
+      : (statusData.stage === 'meal_ready' ? 'ready' : statusData.stage))
+    : statusData.stage;
+  const activeIndex = steps.findIndex((step) => step.key === (isDineIn ? effectiveDineInStage : statusData.stage));
 
   // Format the placed date nicely
   const placedDate = new Date(statusData.created_at).toLocaleString('en-IN', {
@@ -427,8 +531,8 @@ export default function OrderTracker() {
           {!isDelivery ? (
             <section className="tracker-local-status" aria-live="polite">
               <div>
-                <h3>{isDineIn ? (statusData.stage === 'completed' ? 'Dine-in order complete' : statusData.stage === 'meal_ready' ? 'Your Meal is ready' : 'Table service status') : statusData.stage === 'completed' ? 'Takeout pickup complete' : 'Cafe pickup status'}</h3>
-                <p>{isDineIn ? (statusData.stage === 'completed' ? 'Delivered! Enjoy your meal. Thank you for ordering.' : statusData.stage === 'meal_ready' ? 'Each dish will be served to you one at a time.' : 'Follow your order progress here; our team will bring it to your table.') : statusData.stage === 'completed' ? 'Your order has been picked up. Enjoy your meal!' : statusData.stage === 'ready' ? 'Your order is ready! Collect it from the counter.' : 'Your order is being prepared at the cafe. Collect it from the counter when it is ready.'}</p>
+                <h3>{isDineIn ? (effectiveDineInStage === 'completed' ? 'Completed & Paid' : effectiveDineInStage === 'served' ? 'Meal Served' : effectiveDineInStage === 'ready' ? 'A Meal is Ready' : 'Table service status') : isTakeout && statusData.stage === 'completed' ? 'Paid & Completed' : 'Cafe pickup status'}</h3>
+                <p>{isDineIn ? (effectiveDineInStage === 'completed' ? 'Payment has been completed. Thank you for dining with us!' : effectiveDineInStage === 'served' ? 'All dishes have been served. Request the bill when you are ready.' : effectiveDineInStage === 'ready' ? 'Each dish will be served to you one at a time.' : 'Follow your order progress here; our team will bring it to your table.') : isTakeout && statusData.stage === 'completed' ? 'Payment has been completed and your takeout order is closed.' : statusData.stage === 'ready' ? 'Your order is ready! Collect it from the counter.' : 'Your order is being prepared at the cafe. Collect it from the counter when it is ready.'}</p>
               </div>
             </section>
           ) : (
@@ -445,19 +549,15 @@ export default function OrderTracker() {
               ) : <p className="tracker-map-unavailable">Delivery location is not available for this order.</p>}
               {statusData.stage === 'out_for_delivery' && <p className="tracker-driver-caption">{destination ? 'Your driver is on the way.' : 'Your order is out for delivery.'}</p>}
               {statusData.stage === 'delivery_failed' && <p role="status">Delivery could not be completed{statusData.delivery_failure_reason ? `: ${statusData.delivery_failure_reason}` : '.'}</p>}
-              {statusData.delivery_status === 'awaiting_otp' && <form className="tracker-delivery-otp" onSubmit={submitDeliveryOtp}>
-                <h4>Confirm your delivery</h4>
-                <p>Ask your driver for the four-digit delivery code and enter it to complete this order. The code expires after five minutes.</p>
-                <label htmlFor="delivery-verification-otp">Delivery verification code</label>
-                <input id="delivery-verification-otp" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={deliveryOtp} onChange={(event) => setDeliveryOtp(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
-                <button type="submit" disabled={deliveryOtpSending || deliveryOtp.length !== 4}>{deliveryOtpSending ? 'Verifying…' : 'Confirm delivery'}</button>
-                {deliveryOtpFeedback && <p className="tracker-otp-success" role="status">{deliveryOtpFeedback}</p>}
-                {deliveryOtpError && <p className="tracker-otp-error" role="alert">{deliveryOtpError}</p>}
-              </form>}
+              {statusData.delivery_status === 'awaiting_otp' && (
+                <p className="tracker-driver-caption" role="status">
+                  A 4-digit OTP was sent to your email. Share it with the driver to verify delivery.
+                </p>
+              )}
             </section>
           )}
 
-          {/* ── Stepper ── */}
+          {/* -- Stepper -- */}
           <div className="tracker-stepper">
             {steps.map((step, idx) => {
               const isCompleted = statusData.stage === 'completed' && step.key === 'completed';
@@ -498,7 +598,7 @@ export default function OrderTracker() {
             })}
           </div>
 
-          {/* ── Items summary ── */}
+          {/* -- Items summary -- */}
           {statusData.items && statusData.items.length > 0 && (
             <div className="tracker-items-summary">
               <h3>Items in this order</h3>
@@ -530,11 +630,122 @@ export default function OrderTracker() {
             </form>}
           </section>}
 
+          {ratingSuccess && (
+            <p className="delivery-rating-confirmation" role="status">{ratingSuccess}</p>
+          )}
+
           <Link to="/profile" className="tracker-back-btn">
             Back to Profile
           </Link>
         </div>
       </div>
+
+      {showRatingModal && (
+        <div className="delivery-rating-backdrop" role="dialog" aria-modal="true" aria-labelledby="delivery-rating-title">
+          <div className="delivery-rating-modal">
+            <button
+              type="button"
+              className="delivery-rating-close"
+              aria-label="Close rating dialog"
+              onClick={handleDismissRatingModal}
+            >
+              ×
+            </button>
+            <h3 id="delivery-rating-title">Rate Your Delivery</h3>
+            <p className="delivery-rating-subtitle">How was your delivery experience for this order?</p>
+
+            <form onSubmit={handleSubmitDeliveryRating} className="delivery-rating-form">
+              <div className="delivery-rating-stars" role="group" aria-label="Star rating">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    className={`delivery-rating-star${star <= deliveryRating ? ' active' : ''}`}
+                    aria-label={`${star} star${star === 1 ? '' : 's'}`}
+                    aria-pressed={star === deliveryRating}
+                    onClick={() => {
+                      setDeliveryRating(star);
+                      setRatingError('');
+                    }}
+                  >
+                    <AssetIcon name="star" />
+                  </button>
+                ))}
+              </div>
+
+              <label htmlFor="delivery-rating-comment" className="delivery-rating-label">
+                Comment (optional)
+              </label>
+              <textarea
+                id="delivery-rating-comment"
+                rows="3"
+                maxLength="500"
+                className="delivery-rating-textarea"
+                placeholder="Share a quick note about your delivery..."
+                value={deliveryComment}
+                onChange={(e) => setDeliveryComment(e.target.value)}
+              />
+
+              {statusData?.has_checkout_tip ? (
+                <p className="delivery-rating-tip-note">
+                  A tip is already included with this order.
+                </p>
+              ) : (
+                <div className="delivery-rating-tip-section">
+                  <span className="delivery-rating-label">Add a tip for your driver (optional)</span>
+                  <div className="delivery-rating-tip-options">
+                    {[10, 15, 20].map((pct) => {
+                      const preview = foodSubtotal > 0 ? ((foodSubtotal * pct) / 100).toFixed(2) : null;
+                      const selected = deliveryTipPercent === pct;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          className={`delivery-rating-tip-btn${selected ? ' selected' : ''}`}
+                          onClick={() => setDeliveryTipPercent(selected ? 0 : pct)}
+                        >
+                          <span>{pct}%</span>
+                          {preview !== null && <small>₹{preview}</small>}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className={`delivery-rating-tip-btn${!deliveryTipPercent ? ' selected' : ''}`}
+                      onClick={() => setDeliveryTipPercent(0)}
+                    >
+                      <span>₹0</span>
+                      <small>No tip</small>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {ratingError && (
+                <p className="delivery-rating-error" role="alert">{ratingError}</p>
+              )}
+
+              <div className="delivery-rating-actions">
+                <button
+                  type="button"
+                  className="delivery-rating-skip"
+                  onClick={handleDismissRatingModal}
+                  disabled={ratingSubmitting}
+                >
+                  Skip
+                </button>
+                <button
+                  type="submit"
+                  className="delivery-rating-submit"
+                  disabled={ratingSubmitting || deliveryRating < 1}
+                >
+                  {ratingSubmitting ? 'Submitting…' : 'Submit'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

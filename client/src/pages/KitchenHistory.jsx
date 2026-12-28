@@ -4,7 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import '../assets/style/kitchen.css';
 
 export default function KitchenHistory() {
-  const { token } = useContext(AuthContext);
+  const { token, handleAuthFailure } = useContext(AuthContext);
   const [orders, setOrders] = useState([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -21,6 +21,7 @@ export default function KitchenHistory() {
         const response = await fetch(`/api/kds/delivered?page=${page}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        if (handleAuthFailure(response)) return;
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Could not load delivered orders.');
         if (cancelled) return;
@@ -35,13 +36,13 @@ export default function KitchenHistory() {
     };
     loadPage();
     return () => { cancelled = true; };
-  }, [page, token]);
+  }, [handleAuthFailure, page, token]);
 
   const firstOrder = total ? (page - 1) * 20 + 1 : 0;
   const lastOrder = Math.min(page * 20, total);
 
   return <main className="kds-history-page">
-    <Link className="kds-history-back" to="/kitchen">← Back to Kitchen</Link>
+    <Link className="kds-history-back" to="/kitchen">&larr; Back to Kitchen</Link>
     <header className="kds-history-heading">
       <div><p className="kds-eyebrow">FreshBite Kitchen</p><h1>Delivered Order History</h1><p>All successfully delivered orders, in chronological order.</p></div>
       <span className="kds-history-summary">{total ? `Showing ${firstOrder}–${lastOrder} of ${total}` : `${total} orders`}</span>

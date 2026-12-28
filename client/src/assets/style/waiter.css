@@ -1,0 +1,764 @@
+.waiter-page {
+  --navbar-offset: 84px; /* match your navbar height + a little breathing room */
+  min-height: calc(100vh - 90px);
+  padding: calc(var(--navbar-offset) + 1rem) max(1rem, calc((100vw - 1200px) / 2)) 2rem;
+  background: #f4f7f4;
+  color: #173d2b;
+}
+
+@media (max-width: 640px) {
+  .waiter-page {
+    --navbar-offset: 76px;
+    padding: calc(var(--navbar-offset) + 0.75rem) 0.85rem 1.5rem;
+  }
+}
+
+.waiter-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.waiter-eyebrow {
+  margin: 0 0 0.25rem;
+  color: #2e7d32;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.waiter-heading h1 {
+  margin: 0;
+  font-size: clamp(1.7rem, 3.6vw, 2.4rem);
+}
+
+.waiter-heading span {
+  display: block;
+  margin-top: 0.3rem;
+  color: #5b6b61;
+}
+
+.waiter-heading-pill {
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: #dcebe0;
+  color: #205d35;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.waiter-error,
+.waiter-notice {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+}
+
+.waiter-error {
+  background: #fdecea;
+  color: #9f2d24;
+}
+
+.waiter-notice {
+  background: #e6f4e8;
+  color: #225d36;
+}
+
+.waiter-section {
+  margin-bottom: 1.75rem;
+}
+
+.waiter-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.waiter-section-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.waiter-toggle-btn {
+  min-height: 40px;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid #bfd2c4;
+  border-radius: 8px;
+  background: #fff;
+  color: #173d2b;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.waiter-table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 0.9rem;
+}
+
+.waiter-table-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1rem;
+  border: 1px solid #dce5de;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 20px #173d2b10;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.waiter-table-card:hover {
+  transform: translateY(-2px);
+  border-color: #2e7d32;
+}
+
+.waiter-table-card.selected {
+  border: 2px solid #0c4a34;
+}
+
+.waiter-table-card.waiter-table-card--temp {
+  border: 2px solid #1f4e8c;
+  box-shadow: 0 0 0 3px rgba(31, 78, 140, 0.12), 0 6px 20px #173d2b10;
+}
+
+.waiter-detail-header.waiter-table-card--temp {
+  border: 1px solid #1f4e8c;
+  border-radius: 10px;
+  padding: 0.75rem;
+  box-shadow: 0 0 0 3px rgba(31, 78, 140, 0.1);
+}
+
+.waiter-temp-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid #b8cce7;
+  border-radius: 999px;
+  background: #eef3fb;
+  color: #1f4e8c;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.waiter-table-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.waiter-table-card-top h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.waiter-table-zone {
+  font-size: 0.8rem;
+  color: #5d6e63;
+}
+
+.waiter-status-badge {
+  display: inline-block;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.waiter-status-badge--available { background: #e6f4e8; color: #1f6b36; }
+.waiter-status-badge--occupied { background: #fff4e0; color: #9c5900; }
+.waiter-status-badge--billing { background: #fdecea; color: #a12c22; }
+.waiter-status-badge--cleaning { background: #e8eef5; color: #2b4c73; }
+
+.waiter-table-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem 0.65rem;
+  font-size: 0.84rem;
+  color: #46584d;
+}
+
+.waiter-table-meta div {
+  display: flex;
+  flex-direction: column;
+}
+
+.waiter-table-meta span {
+  font-size: 0.72rem;
+  color: #708075;
+  text-transform: uppercase;
+}
+
+.waiter-ready-pill {
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  background: #e6f4e8;
+  color: #1f6b36;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.waiter-empty {
+  padding: 1.5rem;
+  border: 1px dashed #bdcbc1;
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+  color: #56665c;
+}
+
+.waiter-detail-panel {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid #d5e1d8;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 10px 28px #173d2b12;
+}
+
+.waiter-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e6ede8;
+}
+
+.waiter-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.waiter-btn-primary,
+.waiter-btn-secondary,
+.waiter-btn-bill,
+.waiter-btn-takeover {
+  min-height: 42px;
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.waiter-btn-primary {
+  background: #0c4a34;
+  color: #fff;
+}
+
+.waiter-btn-secondary {
+  background: #e8f0ea;
+  color: #173d2b;
+}
+
+.waiter-btn-bill {
+  background: #b8441e;
+  color: #fff;
+}
+
+.waiter-btn-takeover {
+  border: 1px solid #1f4e8c;
+  background: #eef3fb;
+  color: #1f4e8c;
+}
+
+.waiter-btn-takeover:hover:not(:disabled) {
+  background: #1f4e8c;
+  color: #fff;
+}
+
+.waiter-btn-primary:disabled,
+.waiter-btn-secondary:disabled,
+.waiter-btn-bill:disabled,
+.waiter-btn-takeover:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.waiter-takeover-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #cddcee;
+  border-left: 4px solid #1f4e8c;
+  border-radius: 10px;
+  background: #f5f8fd;
+}
+
+.waiter-takeover-copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.waiter-takeover-copy strong {
+  color: #173d2b;
+}
+
+.waiter-takeover-copy span {
+  color: #55655a;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.waiter-takeover-note {
+  flex: 1 1 220px;
+  min-height: 38px;
+  min-width: 180px;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #c3d2e6;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.waiter-takeover-note:focus {
+  outline: none;
+  border-color: #1f4e8c;
+  box-shadow: 0 0 0 3px rgba(31, 78, 140, 0.12);
+}
+
+.waiter-round-attribution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.84rem;
+  color: #46584d;
+}
+
+.waiter-on-behalf-badge {
+  display: inline-block;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: #eef3fb;
+  color: #1f4e8c;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.waiter-takeover-history {
+  margin-top: 1.25rem;
+}
+
+.waiter-takeover-history summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #173d2b;
+}
+
+.waiter-takeover-history ul {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiter-takeover-history li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #e2ebe4;
+  border-radius: 8px;
+  background: #fafcfa;
+  font-size: 0.86rem;
+}
+
+.waiter-takeover-time {
+  color: #708075;
+  font-size: 0.78rem;
+}
+
+.waiter-rounds-list {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+
+.waiter-round-card {
+  padding: 0.95rem;
+  border: 1px solid #e2ebe4;
+  border-radius: 12px;
+  background: #fafcfa;
+}
+
+.waiter-round-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.88rem;
+}
+
+.waiter-round-items {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.waiter-round-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #ebf0ec;
+}
+
+.waiter-round-item--cancelled {
+  background: #f5f6f6;
+  color: #69736d;
+}
+
+.waiter-round-item--cancelled > div:first-child > strong {
+  text-decoration: line-through;
+}
+
+.waiter-cancel-detail {
+  margin-top: 0.2rem;
+  color: #737d77;
+  font-size: 0.78rem;
+}
+
+.waiter-cancel-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.waiter-cancel-form input {
+  min-width: 130px;
+  min-height: 36px;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid #d5e1d8;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.waiter-btn-cancel {
+  min-height: 36px;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #b8443b;
+  border-radius: 7px;
+  background: #fff5f4;
+  color: #9f2d24;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.waiter-btn-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.waiter-item-badge {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.waiter-item-badge--pending { background: #eef1f3; color: #526069; }
+.waiter-item-badge--sent_to_kitchen { background: #e8f1fb; color: #1d5b9c; }
+.waiter-item-badge--preparing { background: #fff4e0; color: #9c5900; }
+.waiter-item-badge--ready { background: #e6f4e8; color: #1f6b36; }
+.waiter-item-badge--served { background: #dcebe0; color: #0c4a34; }
+.waiter-item-badge--cancelled { background: #fdecea; color: #9f2d24; }
+
+.waiter-order-builder {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 2px solid #e6ede8;
+}
+
+.waiter-builder-controls {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0;
+  background: #fff;
+  border-bottom: 1px solid #e6ede8;
+}
+
+.waiter-builder-controls input {
+  flex: 1 1 220px;
+  min-height: 38px;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #ccd8d0;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.waiter-builder-controls input:focus {
+  outline: none;
+  background: #fff;
+  border-color: #0c4a34;
+  box-shadow: 0 0 0 3px rgba(12, 74, 52, 0.12);
+}
+
+.waiter-cat-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.waiter-cat-tabs button {
+  min-height: 34px;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid #ccd8d0;
+  border-radius: 8px;
+  background: #fff;
+  color: #173d2b;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.waiter-cat-tabs button:hover {
+  border-color: #0c4a34;
+  background: #f0f6f2;
+}
+
+.waiter-cat-tabs button.selected {
+  background: #0c4a34;
+  border-color: #0c4a34;
+  color: #fff;
+}
+
+.waiter-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.waiter-menu-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+  min-height: 92px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #dce5de;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.waiter-menu-card--soldout {
+  opacity: 0.55;
+  background: #f7f9f8;
+}
+
+.waiter-menu-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.waiter-menu-card-price {
+  font-weight: 800;
+  white-space: nowrap;
+  color: #0c4a34;
+}
+
+.waiter-menu-card-qty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.waiter-review-box--sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin-top: 0.85rem;
+  padding: 0.75rem 1rem;
+  box-shadow: 0 -8px 20px rgba(23, 61, 43, 0.08);
+}
+
+.waiter-menu-card-qty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.waiter-qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.waiter-qty-stepper button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #bfd2c4;
+  border-radius: 6px;
+  background: #f4f7f4;
+  color: #173d2b;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.waiter-note-input {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #d5e1d8;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.waiter-review-box {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #bfd2c4;
+  border-radius: 12px;
+  background: #f6faf7;
+}
+
+.waiter-history-details {
+  margin-top: 1.25rem;
+}
+
+.waiter-ownership-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.waiter-owner-pill {
+  display: inline-block;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: #eef1f3;
+  color: #4d5c53;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.waiter-owner-pill--mine {
+  background: #dcebe0;
+  color: #0c4a34;
+}
+
+.waiter-owner-pill--assist {
+  background: #eef3fb;
+  color: #1f4e8c;
+}
+
+@media (max-width: 900px) {
+  .waiter-table-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  }
+  .waiter-detail-panel {
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .waiter-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .waiter-detail-actions {
+    width: 100%;
+  }
+  .waiter-detail-actions button {
+    flex: 1 1 100%;
+  }
+  .waiter-menu-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Detail panel modal pop-up */
+.waiter-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(2px);
+  overflow-y: auto;
+}
+
+.waiter-modal-backdrop .waiter-detail-panel {
+  position: relative;
+  width: min(960px, 100%);
+  max-height: calc(100vh - 2.5rem);
+  overflow-y: auto;
+  margin: auto;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+}
+
+.waiter-modal-close {
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  font-size: 1.35rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .waiter-modal-backdrop {
+    padding: 0.5rem;
+    align-items: flex-end;
+  }
+
+  .waiter-modal-backdrop .waiter-detail-panel {
+    width: 100%;
+    max-height: 92vh;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
