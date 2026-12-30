@@ -2028,24 +2028,29 @@ img { max-width: 100%; }
   padding: 0;
   display: inline-flex;
   align-items: center;
-  transition: transform 0.1s, filter 0.15s;
+  transition: transform 0.1s;
 }
 
 .star-btn .star-icon {
   width: 1.4rem;
   height: 1.4rem;
-  /* Turns a dark/black icon light gray (#ddd) when inactive */
+  display: block;
+}
+
+/* Inactive outline star (gray) */
+.star-btn:not(.active) .star-icon {
   filter: brightness(0) saturate(100%) invert(91%) sepia(0%) saturate(0%) hue-rotate(0deg) brightness(94%) contrast(90%);
 }
 
-.star-btn.active .star-icon {
-  /* Turns the icon gold (#ffb300) when active */
-  filter: brightness(0) saturate(100%) invert(73%) sepia(67%) saturate(2258%) hue-rotate(2deg) brightness(102%) contrast(103%);
+/* Active filled star (gold) */
+.star-btn.active .star-icon--filled {
+  fill: #ffb300;
+  filter: none;
 }
 
 .star-btn:hover {
   transform: scale(1.15);
-}
+} 
 
 .write-review-form textarea {
   width: 100%;

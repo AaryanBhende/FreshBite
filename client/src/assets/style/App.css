@@ -157,6 +157,10 @@ body {
   align-items: center;
   justify-content: center;
 }
+.navbar nav a[data-text] {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .navbar nav a[data-text]::after {
   content: attr(data-text);
   height: 0;

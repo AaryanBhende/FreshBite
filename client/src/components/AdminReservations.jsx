@@ -1,4 +1,4 @@
-import AssetIcon from './AssetIcon.jsx';
+
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
@@ -349,7 +349,7 @@ export default function AdminReservations({ token, endpointBase = '/api/reservat
               className={`admin-view-btn ${viewMode === 'calendar' ? 'active' : ''}`}
               onClick={() => setViewMode('calendar')}
             >
-              <AssetIcon name="calendar" /> Shift Grid
+              Shift Grid
             </button>
           </div>
 

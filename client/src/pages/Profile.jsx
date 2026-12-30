@@ -1,6 +1,6 @@
 import AssetIcon from '../components/AssetIcon.jsx';
 import { useState, useEffect, useContext } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { formatReservationRange, formatShiftDescription } from '../utils/reservationSlots';
 import { daySequenceLabels, timestampFor, validCalendarDay } from '../utils/dailySequenceLabels';
@@ -537,15 +537,43 @@ function MyDetails({ user, token, onProfileUpdate, onAuthFailure }) {
 }
 
 // --- Main Profile page ---------------------------------------
+const VALID_PROFILE_TABS = new Set(['details', 'history', 'reservations']);
+
+function getRoleFallbackRoute(role) {
+  switch (role) {
+    case 'admin': return '/admin';
+    case 'operator': return '/operator';
+    case 'driver': return '/driver';
+    case 'waiter': return '/waiter';
+    case 'kitchen': return '/kitchen';
+    default: return '/';
+  }
+}
+
 export default function Profile() {
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   const { user, token, login: loginUser, handleAuthFailure } = useContext(AuthContext);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab]     = useState('details');
+  const tabParam = searchParams.get('tab');
+  const activeTab = VALID_PROFILE_TABS.has(tabParam) ? tabParam : 'details';
   const [toastMsg,  setToastMsg]      = useState('');
   const [toastVis,  setToastVis]      = useState(false);
+
+  const handleTabChange = (tab) => {
+    if (tab === activeTab) return;
+    setSearchParams({ tab }, { replace: false });
+  };
+
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate(getRoleFallbackRoute(user?.role));
+    }
+  };
 
   // Auth gate
   if (!user) {
@@ -604,7 +632,9 @@ export default function Profile() {
   return (
     <div className="profile-page">
       <div className="profile-container">
-        <h1 className="profile-page-title">My Account</h1>
+        {/* <button type="button" className="profile-back-btn" onClick={handleBack}>
+          Back
+        </button> */}
         <p className="profile-page-subtitle">
           <span>Welcome back<strong> {user.name}</strong></span>
         </p>
@@ -613,19 +643,19 @@ export default function Profile() {
         <div className="profile-tabs">
           <button
             className={`profile-tab-btn ${activeTab === 'details' ? 'active' : ''}`}
-            onClick={() => setActiveTab('details')}
+            onClick={() => handleTabChange('details')}
           >
             My Details
           </button>
           <button
             className={`profile-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-            onClick={() => setActiveTab('history')}
+            onClick={() => handleTabChange('history')}
           >
             Order History
           </button>
           <button
             className={`profile-tab-btn ${activeTab === 'reservations' ? 'active' : ''}`}
-            onClick={() => setActiveTab('reservations')}
+            onClick={() => handleTabChange('reservations')}
           >
             Table Reservations
           </button>

@@ -4,6 +4,11 @@ import { readJsonResponse } from '../utils/readJsonResponse';
 import '../assets/style/operator.css';
 
 const PAYMENT_CHANNELS = ['cash', 'card', 'digital'];
+const OPERATOR_TABS = [
+  { id: 'dine-in', label: 'Dine-In' },
+  { id: 'takeout', label: 'Takeout' },
+  { id: 'delivery', label: 'Delivery' },
+];
 
 const formatDate = (value) => {
   if (!value) return 'Not set';
@@ -71,11 +76,13 @@ const formatBill = (bill) => [
 
 export default function OperatorDashboard() {
   const { token, user, handleAuthFailure } = useContext(AuthContext);
+  const [activeTab, setActiveTab] = useState('takeout');
   const [orders, setOrders] = useState([]);
   const [deliveryOrders, setDeliveryOrders] = useState([]);
   const [dineInSessions, setDineInSessions] = useState([]);
   const [cleaningTables, setCleaningTables] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [tabLoading, setTabLoading] = useState({ 'dine-in': true, takeout: true, delivery: true });
+  const [tabErrors, setTabErrors] = useState({ 'dine-in': '', takeout: '', delivery: '' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyOrderId, setBusyOrderId] = useState('');
@@ -84,39 +91,53 @@ export default function OperatorDashboard() {
   const [sessionChannels, setSessionChannels] = useState({});
   const [sessionConfirmed, setSessionConfirmed] = useState({});
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (targetTab = activeTab) => {
     try {
-      const [takeoutResponse, deliveryResponse, dineInResponse] = await Promise.all([
-        fetch('/api/operator/takeout-orders', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/operator/delivery-orders', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/operator/dine-in-sessions', { headers: { Authorization: `Bearer ${token}` } }),
-      ]);
-      if (handleAuthFailure(takeoutResponse) || handleAuthFailure(deliveryResponse) || handleAuthFailure(dineInResponse)) return;
-      const [takeoutData, deliveryData, dineInData] = await Promise.all([
-        readJsonResponse(takeoutResponse),
-        readJsonResponse(deliveryResponse),
-        readJsonResponse(dineInResponse),
-      ]);
-      if (!takeoutResponse.ok) throw new Error(takeoutData.error || 'Could not load takeout orders.');
-      if (!deliveryResponse.ok) throw new Error(deliveryData.error || 'Could not load delivery orders.');
-      if (!dineInResponse.ok) throw new Error(dineInData.error || 'Could not load dine-in sessions.');
-      setOrders(Array.isArray(takeoutData.orders) ? takeoutData.orders : []);
-      setDeliveryOrders(Array.isArray(deliveryData.orders) ? deliveryData.orders : []);
-      setDineInSessions(Array.isArray(dineInData.sessions) ? dineInData.sessions : []);
-      setCleaningTables(Array.isArray(dineInData.cleaning_tables) ? dineInData.cleaning_tables : []);
+      if (targetTab === 'takeout') {
+        const response = await fetch('/api/operator/takeout-orders', { headers: { Authorization: `Bearer ${token}` } });
+        if (handleAuthFailure(response)) return;
+        const data = await readJsonResponse(response);
+        if (!response.ok) throw new Error(data.error || 'Could not load takeout orders.');
+        setOrders(Array.isArray(data.orders) ? data.orders : []);
+      } else if (targetTab === 'dine-in') {
+        const response = await fetch('/api/operator/dine-in-sessions', { headers: { Authorization: `Bearer ${token}` } });
+        if (handleAuthFailure(response)) return;
+        const data = await readJsonResponse(response);
+        if (!response.ok) throw new Error(data.error || 'Could not load dine-in sessions.');
+        setDineInSessions(Array.isArray(data.sessions) ? data.sessions : []);
+        setCleaningTables(Array.isArray(data.cleaning_tables) ? data.cleaning_tables : []);
+      } else if (targetTab === 'delivery') {
+        const response = await fetch('/api/operator/delivery-orders', { headers: { Authorization: `Bearer ${token}` } });
+        if (handleAuthFailure(response)) return;
+        const data = await readJsonResponse(response);
+        if (!response.ok) throw new Error(data.error || 'Could not load delivery orders.');
+        setDeliveryOrders(Array.isArray(data.orders) ? data.orders : []);
+      }
+      setTabErrors((prev) => ({ ...prev, [targetTab]: '' }));
       setError('');
     } catch (loadError) {
-      setError(loadError.message || 'Could not load operator orders.');
+      const msg = loadError.message || 'Could not load operator orders.';
+      setTabErrors((prev) => ({ ...prev, [targetTab]: msg }));
     } finally {
-      setLoading(false);
+      setTabLoading((prev) => ({ ...prev, [targetTab]: false }));
     }
-  }, [handleAuthFailure, token]);
+  }, [activeTab, handleAuthFailure, token]);
 
   useEffect(() => {
-    loadOrders();
-    const interval = setInterval(loadOrders, 10000);
-    return () => clearInterval(interval);
-  }, [loadOrders]);
+    let active = true;
+    const runLoad = () => {
+      if (active) loadOrders(activeTab);
+    };
+    runLoad();
+    const interval = setInterval(runLoad, 10000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [activeTab, loadOrders]);
+
+  const loading = tabLoading[activeTab];
+  const activeTabError = tabErrors[activeTab];
 
   const requestOperatorAction = async (orderId, endpoint, body) => {
     setBusyOrderId(orderId);
@@ -283,9 +304,25 @@ export default function OperatorDashboard() {
       </header>
 
       {error && <p className="operator-error" role="alert">{error}</p>}
+      {activeTabError && activeTabError !== error && <p className="operator-error" role="alert">{activeTabError}</p>}
       {notice && <p className="operator-notice" role="status">{notice}</p>}
 
-      {loading ? (
+      <div className="operator-tabs" role="tablist" aria-label="Order type views">
+        {OPERATOR_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={`operator-tab${activeTab === tab.id ? ' active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'takeout' && (loading ? (
         <p className="operator-empty">Loading takeout orders…</p>
       ) : orders.length === 0 ? (
         <p className="operator-empty">No active takeout orders.</p>
@@ -396,8 +433,10 @@ export default function OperatorDashboard() {
             );
           })}
         </section>
-      )}
-      {!loading && (
+      ))}
+      {activeTab === 'dine-in' && (loading ? (
+        <p className="operator-empty">Loading dine-in sessions…</p>
+      ) : (
         <section className="operator-order-list" aria-label="Active dine-in sessions">
           <h2 className="operator-section-title">Active Dine-In Sessions</h2>
           {dineInSessions.length === 0 ? (
@@ -532,9 +571,9 @@ export default function OperatorDashboard() {
             })
           )}
         </section>
-      )}
+      ))}
 
-      {!loading && cleaningTables.length > 0 && (
+      {activeTab === 'dine-in' && !loading && cleaningTables.length > 0 && (
         <section className="operator-order-list" aria-label="Tables awaiting cleaning reset">
           <h2 className="operator-section-title">Tables in Cleaning</h2>
           <div className="operator-cleaning-grid">
@@ -558,7 +597,11 @@ export default function OperatorDashboard() {
         </section>
       )}
 
-      {!loading && deliveryOrders.length > 0 && (
+      {activeTab === 'delivery' && (loading ? (
+        <p className="operator-empty">Loading delivery orders…</p>
+      ) : deliveryOrders.length === 0 ? (
+        <p className="operator-empty">No active delivery orders.</p>
+      ) : (
         <section className="operator-order-list operator-delivery-list" aria-label="Active delivery orders">
           <h2 className="operator-section-title">Active Delivery Orders</h2>
           {deliveryOrders.map((order) => {
@@ -600,6 +643,18 @@ export default function OperatorDashboard() {
                   <br /><strong>Driver:</strong> {order.driver_name || 'Not assigned'}
                 </p>
 
+                <p className="operator-attribution">
+                  <span>
+                    <strong>Taken by:</strong> {order.taken_by_name || 'Customer / Legacy'}
+                    {order.taken_by_role && order.taken_by_role !== 'waiter' ? ` (${order.taken_by_role})` : ''}
+                  </span>
+                  {order.is_on_behalf && (
+                    <span className="operator-on-behalf-badge">
+                      On behalf of {order.table_owner_waiter_name || 'another waiter'}
+                    </span>
+                  )}
+                </p>
+
                 <ul className="operator-item-list">
                   {(order.items || []).map((item) => (
                     <li key={item.id}>
@@ -638,7 +693,7 @@ export default function OperatorDashboard() {
             );
           })}
         </section>
-      )}
+      ))}
     </main>
   );
 }

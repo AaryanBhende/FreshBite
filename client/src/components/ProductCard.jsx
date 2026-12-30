@@ -342,17 +342,30 @@ export default function ProductCard({
                 <h5>Leave your rating for {dish.title}</h5>
 
                 <div className="star-rating-input">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      className={`star-btn ${star <= newRating ? 'active' : ''}`}
-                      onClick={() => setNewRating(star)}
-                      aria-label={`${star} Star`}
-                    >
-                      <img src={starIcon} alt="" className="star-icon" />
-                    </button>
-                  ))}
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const isActive = star <= newRating;
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        className={`star-btn ${isActive ? 'active' : ''}`}
+                        onClick={() => setNewRating(star)}
+                        aria-label={`${star} Star`}
+                      >
+                        {isActive ? (
+                          <svg
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            className="star-icon star-icon--filled"
+                          >
+                            <path d="M12 2.2l2.95 6.08 6.71.95-4.88 4.7 1.18 6.67L12 17.42 6.04 20.6l1.18-6.67-4.88-4.7 6.71-.95L12 2.2z" />
+                          </svg>
+                        ) : (
+                          <img src={starIcon} alt="" className="star-icon" />
+                        )}
+                      </button>
+                    );
+                  })}
                   <span className="star-rating-caption">
                     {newRating} / 5 Stars
                   </span>

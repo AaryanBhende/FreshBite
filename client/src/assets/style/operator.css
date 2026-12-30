@@ -19,6 +19,42 @@
 .operator-heading > strong { padding: .55rem .8rem; border-radius: 999px; background: #dcebe0; color: #205d35; white-space: nowrap; }
 .operator-error,
 .operator-notice { margin: 0 0 1rem; padding: .75rem 1rem; border-radius: 8px; }
+.operator-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: 1.25rem;
+  padding: .35rem;
+  border: 1px solid #d5e1d8;
+  border-radius: 12px;
+  background: #eaf1ec;
+  width: fit-content;
+  max-width: 100%;
+}
+.operator-tab {
+  min-height: 40px;
+  padding: .5rem 1.1rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #2c4a38;
+  font: inherit;
+  font-size: .92rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.operator-tab:hover {
+  background: #dce8e0;
+  color: #0c4a34;
+}
+.operator-tab.active {
+  background: #0c4a34;
+  color: #fff;
+  border-color: #0c4a34;
+}
 .operator-error { background: #fdecea; color: #9f2d24; }
 .operator-notice { background: #e6f4e8; color: #225d36; }
 .operator-empty { padding: 2rem; border: 1px dashed #bdcbc1; border-radius: 12px; background: #fff; text-align: center; }

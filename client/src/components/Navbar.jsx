@@ -196,9 +196,9 @@ export default function Navbar() {
         <nav id="main-nav" className={menuOpen ? "open" : ""}>
           <ul className="navbar-links">
             {isKitchen && <li className="driver-portal-badge">Kitchen · {kitchenOrderCount} active</li>}
-            {isOperator && <li className="driver-portal-badge"><NavLink to="/operator" end className={({ isActive }) => isActive ? 'active' : ''}>Operator · {operatorOrderCount} active</NavLink></li>}
-            {isOperator && <li><NavLink to="/operator/availability" className={({ isActive }) => isActive ? 'active' : ''}>Availability</NavLink></li>}
-            {isOperator && <li><NavLink to="/operator/reservations" className={({ isActive }) => isActive ? 'active' : ''}>Reservation</NavLink></li>}
+            {isOperator && <li className="driver-portal-badge"><NavLink to="/operator" end data-text={`Operator · ${operatorOrderCount} active`} className={({ isActive }) => isActive ? 'active' : ''}>Operator · {operatorOrderCount} active</NavLink></li>}
+            {isOperator && <li><NavLink to="/operator/availability" data-text="Availability" className={({ isActive }) => isActive ? 'active' : ''}>Availability</NavLink></li>}
+            {isOperator && <li><NavLink to="/operator/reservations" data-text="Reservation" className={({ isActive }) => isActive ? 'active' : ''}>Reservation</NavLink></li>}
             {isWaiter && <li className="driver-portal-badge"><NavLink to="/waiter" end className={({ isActive }) => isActive ? 'active' : ''}>Waiter · {waiterTableCount} tables</NavLink></li>}
             {!isAdmin && !isDriver && !isKitchen && !isOperator && !isWaiter && <li>
               <NavLink to="/" data-text="Home" className={({ isActive }) => (isActive ? "active" : "")}>
@@ -227,10 +227,10 @@ export default function Navbar() {
             </li>}
 
             {isAdmin && <>
-              <li><NavLink to="/admin" end className={({ isActive }) => isActive ? "active" : ""}>Dashboard</NavLink></li>
-              <li><NavLink to="/admin/operations" className={({ isActive }) => isActive ? "active" : ""}>Operations</NavLink></li>
-              <li><NavLink to="/admin/marketing" className={({ isActive }) => isActive ? "active" : ""}>Marketing</NavLink></li>
-              <li><NavLink to="/admin/management" className={({ isActive }) => isActive ? "active" : ""}>Management</NavLink></li>
+              <li><NavLink to="/admin" end data-text="Dashboard" className={({ isActive }) => isActive ? "active" : ""}>Dashboard</NavLink></li>
+              <li><NavLink to="/admin/operations" data-text="Operations" className={({ isActive }) => isActive ? "active" : ""}>Operations</NavLink></li>
+              <li><NavLink to="/admin/marketing" data-text="Marketing" className={({ isActive }) => isActive ? "active" : ""}>Marketing</NavLink></li>
+              <li><NavLink to="/admin/management" data-text="Management" className={({ isActive }) => isActive ? "active" : ""}>Management</NavLink></li>
             </>}
 
             {isDriver && <li className="driver-portal-badge"><NavLink to="/driver" end className={({ isActive }) => isActive ? "active" : ""}>Assigned Deliveries</NavLink></li>}
@@ -238,11 +238,7 @@ export default function Navbar() {
             <li className={`navbar-auth-item${isAdmin || isDriver || isOperator || isWaiter ? " navbar-admin-auth-item" : ""}`}>
               {user ? (
                 <div className="navbar-user-info">
-                  {isAdmin || isDriver || isKitchen || isOperator || isWaiter ? (
-                    <span className="navbar-username" aria-label={user.name || "Profile"} title={user.name || "Profile"}>
-                      <img src={profileIcon} alt="" aria-hidden="true" className="navbar-profile-icon" />
-                    </span>
-                  ) : (
+                  {!isAdmin && !isDriver && !isKitchen && !isOperator && !isWaiter && (
                     <NavLink to="/profile" className="navbar-username" onClick={closeMenu} aria-label="My Profile" title="My Profile">
                       <img src={profileIcon} alt="" aria-hidden="true" className="navbar-profile-icon" />
                     </NavLink>

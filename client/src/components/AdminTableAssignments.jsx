@@ -210,7 +210,7 @@ export default function AdminTableAssignments({ token }) {
   const renderEntry = (entry) => (
     <article className="ta-history-entry" key={entry._key}>
       <div className="ta-history-entry-head"><strong>{entry.tableText}</strong><span>{ACTION_LABEL[entry.action] || entry.action || 'Assignment'}{entry.is_active ? ' (Active)' : ''}</span>{entry.isReassignment && <span className="ta-reassignment-pill">Reassignment</span>}{entry.shiftInferred && <span className="ta-estimate">Est.</span>}</div>
-      <div className="ta-history-entry-meta"><span>{entry.waiterText}</span>{entry.previous_waiter_name && <span>{entry.previous_waiter_name}&rarr;{entry.waiterText}</span>}{entry.note && <span>{entry.note}</span>}<span>Assigned by {entry.assigned_by_name || entry.acted_by_name || 'System'}</span><time>{formatTime(entry.assigned_at || entry.created_at)}</time></div>
+      <div className="ta-history-entry-meta"><span>{entry.waiterText}</span>{entry.previous_waiter_name && <span>{entry.previous_waiter_name}→{entry.waiterText}</span>}{entry.note && <span>{entry.note}</span>}<span>Assigned by {entry.assigned_by_name || entry.acted_by_name || 'System'}</span><time>{formatTime(entry.assigned_at || entry.created_at)}</time></div>
     </article>
   );
   const renderBucket = (entries, title) => entries.length > 0 && <section className={title === 'Reassignments & Handovers' ? 'ta-history-subsection is-reassignment' : 'ta-history-subsection'} key={title}><h5>{title} <span className="ta-count">{entries.length}</span></h5>{entries.map(renderEntry)}</section>;
