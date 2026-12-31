@@ -1654,7 +1654,7 @@ export default function Menu() {
       {showSuccessModal && (
         <div className="modal-backdrop">
           <div className="modal-content success-modal">
-            <h3>Order Placed! 🎉</h3>
+            <h3>Order Placed! &#127881;</h3>
             <p>Your order has been placed successfully and is being prepared.</p>
             <div className="modal-actions">
               {lastOrderId && (
@@ -1663,7 +1663,7 @@ export default function Menu() {
                   to={`/track/${lastOrderId}`}
                   onClick={() => setShowSuccessModal(false)}
                 >
-                  <AssetIcon name="location" /> Track My Order
+                   Track My Order
                 </Link>
               )}
               <button className="btn-secondary" onClick={() => { setShowSuccessModal(false); setShowCartModal(false); }}>

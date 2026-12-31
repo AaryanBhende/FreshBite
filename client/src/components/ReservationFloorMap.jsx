@@ -41,7 +41,7 @@ export default function ReservationFloorMap({ tables = [], selectedId, selectedI
         <span className="floor-table-topline">
           <strong>{zoneKey === 'Bar' ? `Bar ${table.table_number}` : `Table ${table.table_number}`}</strong>
           <span className="floor-table-capacity" aria-label={`${table.capacity} seats`}>
-            <span aria-hidden="true">♙</span> {table.capacity}
+            <span aria-hidden="true">&#9817;</span> {table.capacity}
           </span>
         </span>
         <span className="floor-table-state">{status}</span>

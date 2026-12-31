@@ -1,5 +1,8 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { GoogleMap, Marker, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
+import { GoogleMap, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
+import restaurantIcon from '../assets/icons/restaurant-icon.svg';
+import deliveryBikeIcon from '../assets/icons/food-bike-delivery-icon.svg';
+import homeIcon from '../assets/icons/home-icon.svg';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
 import { validCalendarDay } from '../utils/dailySequenceLabels';
@@ -288,9 +291,15 @@ function DriverDeliveryRoute({ coordinates, address }) {
     <GoogleMap mapContainerClassName="driver-route-map" center={CAFE_LOCATION} zoom={13} options={{ scrollwheel: false, streetViewControl: false, mapTypeControl: false }} onLoad={setMap}>
       {route && <Polyline path={route.path} options={{ strokeColor: '#2e7d32', strokeOpacity: .88, strokeWeight: 5 }} />}
       <OverlayView position={origin} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}>
-        <div className="tracker-cafe-icon" title="FreshBite Cafe · Miramar, Panaji" aria-label="FreshBite Cafe">☕</div>
+        <div className="tracker-map-point tracker-map-point-origin" title="FreshBite Cafe · Miramar, Panaji">
+          <img src={restaurantIcon} alt="FreshBite Cafe" className="tracker-map-icon" />
+        </div>
       </OverlayView>
-      <Marker position={{ lat: destination[0], lng: destination[1] }} title={address || 'Delivery destination'} />
+      <OverlayView position={{ lat: destination[0], lng: destination[1] }} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}>
+        <div className="tracker-map-point tracker-map-point-destination" title={address || 'Delivery destination'}>
+          <img src={homeIcon} alt="Delivery destination" className="tracker-map-icon" />
+        </div>
+      </OverlayView>
     </GoogleMap>
     <div className="driver-route-summary"><strong>{"FreshBite Cafe -> Delivery address"}</strong>
       {route && <span>{(route.distanceMeters / 1000).toFixed(1)} km · {Math.max(1, Math.round(route.durationMillis / 60000))} min driving</span>}

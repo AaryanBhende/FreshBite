@@ -1,7 +1,10 @@
 import AssetIcon from '../components/AssetIcon.jsx';
 import { Fragment, useState, useEffect, useContext, useMemo } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Circle, GoogleMap, InfoWindow, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
+import { GoogleMap, InfoWindow, OverlayView, Polyline, useLoadScript } from '@react-google-maps/api';
+import restaurantIcon from '../assets/icons/restaurant-icon.svg';
+import deliveryBikeIcon from '../assets/icons/food-bike-delivery-icon.svg';
+import homeIcon from '../assets/icons/home-icon.svg';
 import { AuthContext } from '../context/AuthContext';
 import { readJsonResponse } from '../utils/readJsonResponse';
 import { daySequenceLabels, timestampFor } from '../utils/dailySequenceLabels';
@@ -114,13 +117,21 @@ function DeliveryMap({ destination, address, showDriver, tripStartedAt, orderId 
     >
       {routePath.length > 0 && <Polyline path={routePath} options={{ strokeColor: '#2e7d32', strokeOpacity: 0.85, strokeWeight: 5 }} />}
       <OverlayView position={origin} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}>
-          <div className="tracker-map-point tracker-map-point-origin" title="FreshBite Cafe · Miramar, Panaji" aria-label="FreshBite Cafe" />
+        <div className="tracker-map-point tracker-map-point-origin" title="FreshBite Cafe · Miramar, Panaji">
+          <img src={restaurantIcon} alt="FreshBite Cafe" className="tracker-map-icon" />
+        </div>
       </OverlayView>
       <InfoWindow position={origin}><div><strong>FreshBite Cafe</strong><br />Miramar, Panaji, Goa</div></InfoWindow>
-      <Circle center={target} options={{ clickable: false, fillColor: '#c43d36', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, radius: 7, zIndex: 100 }} />
+      <OverlayView position={target} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}>
+        <div className="tracker-map-point tracker-map-point-destination" title={address || 'Delivery address'}>
+          <img src={homeIcon} alt="Delivery address" className="tracker-map-icon" />
+        </div>
+      </OverlayView>
       {showDriver && (
         <OverlayView position={driver} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}>
-          <div className="tracker-map-point tracker-map-point-driver" title="Delivery driver" aria-label="Delivery driver" />
+          <div className="tracker-map-point tracker-map-point-driver" title="Delivery driver">
+            <img src={deliveryBikeIcon} alt="Delivery rider" className="tracker-map-icon" />
+          </div>
         </OverlayView>
       )}
       {routeError && <InfoWindow position={origin}><div>{routeError}</div></InfoWindow>}
@@ -253,6 +264,7 @@ export default function OrderTracker() {
   const [deliveryOtpError, setDeliveryOtpError] = useState('');
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [deliveryRating, setDeliveryRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
   const [deliveryComment, setDeliveryComment] = useState('');
   const [deliveryTipPercent, setDeliveryTipPercent] = useState(null);
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
@@ -673,22 +685,48 @@ export default function OrderTracker() {
             <p className="delivery-rating-subtitle">How was your delivery experience for this order?</p>
 
             <form onSubmit={handleSubmitDeliveryRating} className="delivery-rating-form">
-              <div className="delivery-rating-stars" role="group" aria-label="Star rating">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    className={`delivery-rating-star${star <= deliveryRating ? ' active' : ''}`}
-                    aria-label={`${star} star${star === 1 ? '' : 's'}`}
-                    aria-pressed={star === deliveryRating}
-                    onClick={() => {
-                      setDeliveryRating(star);
-                      setRatingError('');
-                    }}
-                  >
-                    <AssetIcon name="star" />
-                  </button>
-                ))}
+              <div
+                className="delivery-rating-stars"
+                role="group"
+                aria-label="Star rating"
+                onMouseLeave={() => setHoverRating(0)}
+              >
+                {[1, 2, 3, 4, 5].map((star) => {
+                  const isFilled = star <= (hoverRating || deliveryRating);
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      className={`delivery-rating-star${isFilled ? ' active' : ''}`}
+                      aria-label={`${star} star${star === 1 ? '' : 's'}`}
+                      aria-pressed={star === deliveryRating}
+                      onMouseEnter={() => setHoverRating(star)}
+                      onFocus={() => setHoverRating(star)}
+                      onBlur={() => setHoverRating(0)}
+                      onClick={() => {
+                        setDeliveryRating(star);
+                        setRatingError('');
+                      }}
+                    >
+                      <svg
+                        className="delivery-rating-star-svg"
+                        viewBox="0 0 24 24"
+                        width="32"
+                        height="32"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M12 2.75l2.84 5.76 6.36.92-4.6 4.49 1.09 6.33L12 17.26l-5.69 2.99 1.09-6.33-4.6-4.49 6.36-.92L12 2.75z"
+                          fill={isFilled ? 'currentColor' : 'none'}
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  );
+                })}
               </div>
 
               <label htmlFor="delivery-rating-comment" className="delivery-rating-label">
